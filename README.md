@@ -459,6 +459,13 @@ patches, adding the `giode_gio` and `giode_gio2` build tags:
   is turned off.
 - **Input from automation**: the MCP server's `ui_pointer` and `ui_key` deliver pointer
   and key events to the window's input as the platform would.
+- **Trackpad pinches**: Gio drops a touchpad's pinch. The patched copy delivers it on
+  macOS (`magnifyWithEvent`), Wayland (`zwp_pointer_gestures_v1`) and X11 (XInput 2.4
+  gestures, from libXi loaded when the app starts, so building needs nothing more than Gio
+  does). As in browsers, a pinch arrives as a scroll with the shortcut modifier held (Ctrl,
+  Cmd on macOS) of `-400·ln(scale)` pixels. Zoom handlers that take Ctrl or Cmd with the
+  wheel follow it, and `exp(-dy/400)` is the pinch's exact scale. Windows already sends a
+  precision touchpad's pinch to apps as Ctrl and the wheel.
 
 And two Android fixes Gio hasn't released:
 

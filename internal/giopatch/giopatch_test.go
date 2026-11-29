@@ -79,6 +79,14 @@ func TestPrepare(t *testing.T) {
 		"os_ios.go":          "if cstr != 0 {\n\t\tdefer C.CFRelease(cstr)",
 		"GioView.java":       "editor.imeOptions |= EditorInfo.IME_ACTION_DONE;",
 		"giode_returnkey.go": "func GiodeSetReturnKeyDone(done bool)",
+		// Trackpad pinches, as Ctrl or Cmd and the wheel.
+		"giode_pinch.go":         "func giodePinchEvent(",
+		"os_macos.m":             "- (void)magnifyWithEvent:(NSEvent *)event {",
+		"os_macos.go":            "func gio_giodeMagnify(",
+		"giode_pinch_wayland.go": "func giode_onPinchUpdate(",
+		"os_wayland.go":          "giodePinchBind(s)",
+		"giode_pinch_x11.go":     "static int giode_xi_init(Display *dpy, Window win) {",
+		"os_x11.go":              "w.giodeXIEvent(xev)",
 	} {
 		if b, err := os.ReadFile(filepath.Join(dir, file)); err != nil || !strings.Contains(string(b), want) {
 			t.Errorf("%s lacks %q (%v)", file, want, err)
