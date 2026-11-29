@@ -252,7 +252,7 @@ func TestContextActions(t *testing.T) {
 }
 
 func TestToastActivator(t *testing.T) {
-	// The class giode/notification registers for com.example.app.
+	// The class giode/system/notification registers for com.example.app.
 	if got := ToastCLSID("com.example.app"); got != "0EE34A74-4A3B-5A70-AC55-57B33A34DB48" {
 		t.Errorf("ToastCLSID = %s", got)
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -134,8 +135,10 @@ Usage: giode upgrade [version]
 
 Updates the project's giode dependency to the latest release (or the
 given version) and tidies go.mod, bringing Gio along at the version giode
-needs. A project still on the old module path, github.com/mehran9675/giode,
-is moved to github.com/xmhrnx/giode: its imports are rewritten.
+needs. The project's imports are rewritten first: the old module path,
+github.com/mehran9675/giode, becomes github.com/xmhrnx/giode, and
+packages giode has moved get their new paths (elements and components
+moved under ui/, camera under media/, notification under system/, ...).
 `
 
 func cmdUpgrade(args []string) error {
@@ -149,6 +152,11 @@ func cmdUpgrade(args []string) error {
 	version := "latest"
 	if len(pos) > 0 {
 		version = pos[0]
+	}
+	if n, err := moveGiodeImports(*dir); err != nil {
+		return err
+	} else if n > 0 {
+		fmt.Printf("Rewrote giode imports in %d files.\n", n)
 	}
 	before, _ := output("go", "-C", *dir, "list", "-m", "-f", "{{.Version}}", "github.com/xmhrnx/giode")
 	if version == "latest" {
@@ -194,9 +202,51 @@ func newestGiode() string {
 	return "latest"
 }
 
-// moveGiodeImports rewrites imports of the legacy giode module path to
-// the current one in the project's Go files, skipping hidden
-// directories and vendor, and reports how many files changed.
+// movedGiodePaths maps giode packages to where they moved when giode
+// grouped its packages.
+var movedGiodePaths = map[string]string{
+	"elements": "ui/elements", "components": "ui/components", "styles": "ui/styles",
+	"fonts": "ui/fonts", "i18n": "ui/i18n", "router": "ui/router", "state": "ui/state",
+	"form": "ui/form", "richdoc": "ui/richdoc", "formula": "ui/formula",
+	"datetime": "ui/datetime", "shortcut": "ui/shortcut",
+	"audio": "media/audio", "camera": "media/camera", "video": "media/video",
+	"gallery": "media/gallery", "takephoto": "media/takephoto", "screencap": "media/screencap",
+	"ocr": "media/ocr", "dictate": "media/dictate",
+	"notification": "system/notification", "background": "system/background",
+	"biometric": "system/biometric", "printing": "system/printing",
+	"spellcheck": "system/spellcheck", "telecom": "system/telecom",
+	"multicast": "system/multicast", "android": "system/android", "pty": "system/pty",
+	"update": "system/update", "crash": "system/crash", "settings": "system/settings",
+	"host": "app/host",
+	"auth": "services/auth", "push": "services/push", "store": "services/store",
+	"review": "services/review", "support": "services/support", "rtc": "services/rtc",
+	"mcp": "services/mcp",
+}
+
+// giodeImport matches an import of a giode package, under either module
+// path, in quotes.
+var giodeImport = regexp.MustCompile(`"(` + regexp.QuoteMeta(legacyGiodeModule) + `|` + regexp.QuoteMeta(giodeModule) + `)(/[^"]*)?"`)
+
+// rewriteGiodeImports moves src's giode imports to the current module
+// path and the packages' current paths.
+func rewriteGiodeImports(src string) string {
+	return giodeImport.ReplaceAllStringFunc(src, func(m string) string {
+		sub := giodeImport.FindStringSubmatch(m)[2]
+		if first, rest, _ := strings.Cut(strings.TrimPrefix(sub, "/"), "/"); sub != "" {
+			if to, ok := movedGiodePaths[first]; ok {
+				sub = "/" + to
+				if rest != "" {
+					sub += "/" + rest
+				}
+			}
+		}
+		return `"` + giodeModule + sub + `"`
+	})
+}
+
+// moveGiodeImports rewrites the project's imports of giode packages to
+// the current module path and package paths, in its Go files, skipping
+// hidden directories and vendor, and reports how many files changed.
 func moveGiodeImports(dir string) (int, error) {
 	n := 0
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
@@ -216,10 +266,7 @@ func moveGiodeImports(dir string) (int, error) {
 		if err != nil {
 			return err
 		}
-		moved := strings.NewReplacer(
-			`"`+legacyGiodeModule+`"`, `"`+giodeModule+`"`,
-			`"`+legacyGiodeModule+`/`, `"`+giodeModule+`/`,
-		).Replace(string(b))
+		moved := rewriteGiodeImports(string(b))
 		if moved == string(b) {
 			return nil
 		}

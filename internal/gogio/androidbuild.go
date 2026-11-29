@@ -294,7 +294,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 		if symbolsDir != "" {
 			strip = ""
 		}
-		// giode: -checklinkname=0 lets pion's WebRTC (giode/rtc) link:
+		// giode: -checklinkname=0 lets pion's WebRTC (giode/services/rtc) link:
 		// its Android network listing (github.com/wlynxg/anet) reaches
 		// into the net package, which Go 1.23's linker refuses
 		// otherwise.

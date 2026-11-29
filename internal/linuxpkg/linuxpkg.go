@@ -97,7 +97,7 @@ func Files(a App, prefix string) ([]File, error) {
 		File{Path: prefix + "/share/metainfo/" + a.ID + ".metainfo.xml", Body: []byte(Metainfo(a)), Mode: 0o644},
 	)
 	// D-Bus activation of the app's own name: a UnifiedPush distributor
-	// starts the app for a push (giode/push), as the desktop entry starts
+	// starts the app for a push (giode/services/push), as the desktop entry starts
 	// it from the menu.
 	files = append(files, File{Path: prefix + "/share/dbus-1/services/" + a.ID + ".service",
 		Body: []byte("[D-BUS Service]\nName=" + a.ID + "\nExec=" + prefix + "/bin/" + a.Command + "\n"), Mode: 0o644})

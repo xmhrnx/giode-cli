@@ -122,7 +122,7 @@ schemes = ["agent"]           # URL schemes the app opens
 links = ["https://example.com/app/*"]   # universal links / App Links; see giode links
 passkeys = ["example.com"]               # domains the app uses passkeys for; see giode links
 share_target = true           # in the share sheet for files and text (Config.OnShareReceived)
-calls = true                  # voice and video calls: iOS voip and audio background modes (giode/telecom)
+calls = true                  # voice and video calls: iOS voip and audio background modes (giode/system/telecom)
 tags = ""                     # Go build tags
 renderer = "opengl"           # Gio's OpenGL renderer on macOS and iOS (Config.Renderer)
 gio_patches = true            # build against Gio with giode's patches (default true)
@@ -134,20 +134,20 @@ min_sdk = 21
 target_sdk = 35
 arch = ["arm64", "amd64"]     # default: arm, arm64, 386, amd64
 permissions = ["network", "camera", "microphone", "android.permission.VIBRATE"]
-keep_alive = true             # declares giode's foreground service for App.KeepAlive
+keep_alive = true             # declares giode's foreground service for power.KeepAlive
 gio_patches = true            # build against Gio with giode's Android fixes (default true)
-notifications = true          # POST_NOTIFICATIONS for App.Notify (default true)
+notifications = true          # POST_NOTIFICATIONS for notification.Notify (default true)
 queries = ["com.android.chrome"]
 manifest = '<uses-feature android:name="android.hardware.camera" android:required="false"/>'
 application = '<meta-data android:name="example" android:value="1"/>'
 application_attributes = { requestLegacyExternalStorage = "true" }  # on <application>
-java = ["android/java"]       # the app's own Java sources, compiled in (see giode/android)
+java = ["android/java"]       # the app's own Java sources, compiled in (see giode/system/android)
 icon_foreground = "assets/android-foreground.png"  # adaptive icon layers (Android 8+): 108dp
 icon_background = "#0f172a"   # canvases, artwork in the middle 66dp; background a PNG or color
 icon_monochrome = "assets/android-monochrome.png" # themed icons (Android 13+), optional
 keystore = "release.keystore" # used by giode build -release
 keystore_pass_env = "GIODE_KEYSTORE_PASS"
-google_services = "google-services.json"   # from the Firebase console, for giode/push
+google_services = "google-services.json"   # from the Firebase console, for giode/services/push
 dependencies = ["com.squareup.okhttp3:okhttp:4.12.0"]  # Maven libraries built in
 libraries = ["libs/vendor.aar"]   # local .aar and .jar files built in
 # repositories = ["https://dl.google.com/dl/android/maven2", "https://repo1.maven.org/maven2"]
@@ -157,7 +157,7 @@ min_os = 15
 icon = "assets/icon-ios.png"  # opaque, full-bleed: iOS rounds the corners (default app.icon)
 launch_image = "assets/logo.png"  # centred on the launch screen, the @3x image
 profile = "Agent.mobileprovision"   # for device builds ($GIODE_IOS_PROFILE overrides)
-push = "production"           # giode/push: aps-environment (development or production)
+push = "production"           # giode/services/push: aps-environment (development or production)
 share_profile = "AgentShare.mobileprovision"  # app.share_target's extension ($GIODE_IOS_SHARE_PROFILE)
 app_group = "group.com.example.agent"         # the extension's App Group (this is the default)
 
@@ -176,7 +176,7 @@ identity = "Developer ID Application: Example Ltd (ABCDE12345)"  # signs -releas
 notary_id = "you@example.com"
 notary_team_id = "ABCDE12345"
 notary_pass_env = "GIODE_NOTARY_PASS"
-# push = "production"         # giode/push; needs profile, a .provisionprofile
+# push = "production"         # giode/services/push; needs profile, a .provisionprofile
 
 [macos.usage]
 microphone = "To dictate messages."

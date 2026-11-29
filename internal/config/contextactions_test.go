@@ -55,7 +55,7 @@ func TestContextActions(t *testing.T) {
 	}
 
 	flag := c.ContextActionsLdflag()
-	const prefix = "-X github.com/xmhrnx/giode.buildContextActions="
+	const prefix = "-X github.com/xmhrnx/giode/app.buildContextActions="
 	if !strings.HasPrefix(flag, prefix) || strings.ContainsAny(flag[len(prefix):], " '\"") {
 		t.Fatalf("ldflag %q", flag)
 	}

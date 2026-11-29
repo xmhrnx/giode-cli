@@ -93,13 +93,13 @@ type App struct {
 	// iOS it builds, signs and embeds a share extension that hands the
 	// items to the app through an App Group (ios.app_group).
 	ShareTarget bool `toml:"share_target"`
-	// Calls is for apps that make voice or video calls (giode/telecom,
-	// giode/rtc): on iOS it adds the voip and audio background modes,
+	// Calls is for apps that make voice or video calls (giode/system/telecom,
+	// giode/services/rtc): on iOS it adds the voip and audio background modes,
 	// so CallKit calls and VoIP pushes reach the app and its audio keeps
 	// running in the background. VoIP pushes also need ios.push. On
 	// Android the telecom package's manifest declares what it needs.
 	Calls bool `toml:"calls"`
-	// BackgroundTasks names the app's background tasks (giode/background):
+	// BackgroundTasks names the app's background tasks (giode/system/background):
 	// on iOS they're permitted as BGTaskScheduler identifiers
 	// <app.id>.<name>, with the fetch and processing background modes.
 	// Android needs nothing here.
@@ -114,7 +114,7 @@ type App struct {
 	// {version}, {build} and {id} become app.version (the release tag
 	// with $GIODE_VERSION), app.build and app.id:
 	// "-X main.version={version}". Every build also sets
-	// giode.AppVersion and giode.AppBuild.
+	// app.AppVersion and app.AppBuild.
 	Tags    string `toml:"tags"`
 	Ldflags string `toml:"ldflags"`
 	// Renderer "opengl" builds macOS and iOS apps with Gio's OpenGL
@@ -153,11 +153,11 @@ type Android struct {
 	// Android: rendering at the display's full refresh rate (Gio as
 	// released holds 120Hz displays at 60fps). True by default.
 	GioPatches *bool `toml:"gio_patches"`
-	// KeepAlive declares giode's foreground service, so App.KeepAlive
+	// KeepAlive declares giode's foreground service, so power.KeepAlive
 	// keeps work running after the app leaves the screen. It adds the
 	// service and its permissions.
 	KeepAlive bool `toml:"keep_alive"`
-	// Notifications adds POST_NOTIFICATIONS, which App.Notify needs on
+	// Notifications adds POST_NOTIFICATIONS, which notification.Notify needs on
 	// Android 13 and later. True by default.
 	Notifications *bool `toml:"notifications"`
 	// Queries are package names the app may look up (Android 11 package
@@ -210,7 +210,7 @@ type Android struct {
 	// app calls through giode's android package.
 	Java []string `toml:"java"`
 	// GoogleServices is the google-services.json file from the Firebase
-	// console, needed for push notifications (giode/push).
+	// console, needed for push notifications (giode/services/push).
 	GoogleServices string `toml:"google_services"`
 }
 
@@ -241,7 +241,7 @@ type IOS struct {
 	// TeamID is the Apple developer team ID, for universal links'
 	// apple-app-site-association file; $GIODE_IOS_TEAM_ID overrides it.
 	TeamID string `toml:"team_id"`
-	// Push enables push notifications (giode/push): "development" or
+	// Push enables push notifications (giode/services/push): "development" or
 	// "production", the APNs environment of the aps-environment
 	// entitlement, which the provisioning profile must allow. It also
 	// lets silent pushes wake the app (UIBackgroundModes).
@@ -481,7 +481,7 @@ func (c *Config) UpdateLdflags() string {
 	if c.Update.FeedURL == "" || c.Update.PublicKey == "" {
 		return ""
 	}
-	const pkg = "github.com/xmhrnx/giode/update."
+	const pkg = "github.com/xmhrnx/giode/system/update."
 	return "-X " + pkg + "defaultFeedURL=" + c.Update.FeedURL + " -X " + pkg + "defaultPublicKey=" + c.Update.PublicKey +
 		" -X " + pkg + "defaultVersion=" + c.App.Version
 }

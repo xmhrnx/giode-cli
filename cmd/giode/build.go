@@ -917,10 +917,31 @@ const (
 	legacyGiodeModule = "github.com/mehran9675/giode"
 )
 
+// movedGiodePackages maps giode packages whose variables the CLI sets
+// to where they were before giode grouped its packages (app was the
+// root package, system/update was update).
+var movedGiodePackages = map[string]string{
+	giodeModule + "/app.":           giodeModule + ".",
+	giodeModule + "/system/update.": giodeModule + "/update.",
+}
+
 // withLegacyGiodePath repeats each -X setting of a giode variable under
-// the legacy module path, so apps that still import it get them too:
-// the linker ignores -X for a package the program doesn't contain.
+// the package's earlier path and the legacy module path, so apps on an
+// older giode or still importing the old module get them too: the
+// linker ignores -X for a package the program doesn't contain.
 func withLegacyGiodePath(fields []string) []string {
+	var moved []string
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] != "-X" {
+			continue
+		}
+		for now, before := range movedGiodePackages {
+			if rest, ok := strings.CutPrefix(fields[i+1], now); ok {
+				moved = append(moved, "-X", before+rest)
+			}
+		}
+	}
+	fields = append(fields, moved...)
 	out := fields
 	for i := 0; i+1 < len(fields); i++ {
 		if fields[i] != "-X" {
@@ -934,20 +955,20 @@ func withLegacyGiodePath(fields []string) []string {
 	return out
 }
 
-// versionLdflags sets giode.AppVersion and giode.AppBuild, so the app
+// versionLdflags sets app.AppVersion and app.AppBuild, so the app
 // can show the version it was built as (the release tag in CI, through
-// $GIODE_VERSION), and giode.AppID and the app name, which name its
+// $GIODE_VERSION), and app.AppID and the app name, which name its
 // login entry. Apps
 // on a giode without them link as before: -X ignores missing
 // variables.
 func versionLdflags(c *config.Config) string {
-	flags := fmt.Sprintf("-X github.com/xmhrnx/giode.AppVersion=%s -X github.com/xmhrnx/giode.AppBuild=%d", c.App.Version, c.App.Build)
+	flags := fmt.Sprintf("-X github.com/xmhrnx/giode/app.AppVersion=%s -X github.com/xmhrnx/giode/app.AppBuild=%d", c.App.Version, c.App.Build)
 	if c.App.ID != "" && !strings.ContainsAny(c.App.ID, " \t'\"") {
-		flags += " -X github.com/xmhrnx/giode.AppID=" + c.App.ID
+		flags += " -X github.com/xmhrnx/giode/app.AppID=" + c.App.ID
 	}
 	if c.App.Name != "" {
 		// Base64, as names have spaces that would split -ldflags.
-		flags += " -X github.com/xmhrnx/giode.buildAppName=" + base64.URLEncoding.EncodeToString([]byte(c.App.Name))
+		flags += " -X github.com/xmhrnx/giode/app.buildAppName=" + base64.URLEncoding.EncodeToString([]byte(c.App.Name))
 	}
 	return flags
 }

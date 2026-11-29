@@ -7,7 +7,7 @@ import (
 )
 
 // ToastCLSID is the COM class of the toast activator of the app with the
-// given ID: giode/notification registers the same class, so Windows
+// given ID: giode/system/notification registers the same class, so Windows
 // hands it clicks on the app's toasts and their buttons, starting the
 // app when needed.
 func ToastCLSID(appID string) string {

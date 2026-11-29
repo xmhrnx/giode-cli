@@ -67,7 +67,7 @@ func TestWorkflowSetup(t *testing.T) {
 func TestLdflagsVersion(t *testing.T) {
 	c := &config.Config{App: config.App{ID: "com.example.player", Name: "My Player", Version: "1.4.2", Build: 31, Ldflags: "-X main.version={version} -X main.build={build}"}}
 	got := desktopLdflags(c, "android")
-	for _, w := range []string{"-X main.version=1.4.2", "-X main.build=31", "-X github.com/xmhrnx/giode.AppVersion=1.4.2", "-X github.com/xmhrnx/giode.AppBuild=31", "-X github.com/xmhrnx/giode.AppID=com.example.player", "-X github.com/xmhrnx/giode.buildAppName=TXkgUGxheWVy"} {
+	for _, w := range []string{"-X main.version=1.4.2", "-X main.build=31", "-X github.com/xmhrnx/giode/app.AppVersion=1.4.2", "-X github.com/xmhrnx/giode/app.buildAppName=TXkgUGxheWVy", "-X github.com/xmhrnx/giode.AppVersion=1.4.2", "-X github.com/xmhrnx/giode.AppBuild=31", "-X github.com/xmhrnx/giode.AppID=com.example.player", "-X github.com/xmhrnx/giode.buildAppName=TXkgUGxheWVy"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("ldflags %q lack %q", got, w)
 		}
@@ -178,7 +178,7 @@ func TestLdflagsLegacyGiodePath(t *testing.T) {
 
 func TestMoveGiodeImports(t *testing.T) {
 	dir := t.TempDir()
-	src := "package main\n\nimport (\n\t\"github.com/mehran9675/giode\"\n\t\"github.com/mehran9675/giode/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
+	src := "package main\n\nimport (\n\t\"github.com/mehran9675/giode\"\n\t\"github.com/mehran9675/giode/ui/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644)
 	os.MkdirAll(filepath.Join(dir, "vendor"), 0o755)
 	os.WriteFile(filepath.Join(dir, "vendor", "v.go"), []byte(src), 0o644)
@@ -187,7 +187,7 @@ func TestMoveGiodeImports(t *testing.T) {
 		t.Fatalf("moved %d files, err %v; want 1", n, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "main.go"))
-	want := "package main\n\nimport (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
+	want := "package main\n\nimport (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
 	if string(b) != want {
 		t.Errorf("got:\n%s", b)
 	}
@@ -354,5 +354,13 @@ func TestWorkflowMAS(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil && !strings.Contains(string(out), "No module named") {
 			t.Errorf("invalid YAML: %v\n%s", err, out)
 		}
+	}
+}
+
+func TestRewriteMovedGiodeImports(t *testing.T) {
+	src := "import (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/components/titlebar\"\n\t\"github.com/mehran9675/giode/system/notification\"\n\t\"github.com/xmhrnx/giode/ui/elements\"\n\t\"github.com/xmhrnx/giode/internal/x\"\n\t\"github.com/xmhrnx/giode-cli/y\"\n)\n"
+	want := "import (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/components/titlebar\"\n\t\"github.com/xmhrnx/giode/system/notification\"\n\t\"github.com/xmhrnx/giode/ui/elements\"\n\t\"github.com/xmhrnx/giode/internal/x\"\n\t\"github.com/xmhrnx/giode-cli/y\"\n)\n"
+	if got := rewriteGiodeImports(src); got != want {
+		t.Errorf("got:\n%s", got)
 	}
 }
