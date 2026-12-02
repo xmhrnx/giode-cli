@@ -545,6 +545,62 @@ type WindowsInstaller struct {
 	// NSIS script giode generates, as giode installer-script prints it,
 	// edited. It gets the same data.
 	Script string `toml:"script"`
+	// UI gives the setup program a window of the app's own design, a
+	// Giode app in front of the NSIS setup, which installs silently:
+	// its background, logo, colors and buttons ([windows.installer.ui]).
+	UI *InstallerUI `toml:"ui"`
+	// UIPackage is a Go package of the project, with
+	// func Run(i *setup.Installer) error, that is the setup's window
+	// instead: any design at all, written with Giode and
+	// github.com/xmhrnx/giode/system/setup.
+	UIPackage string `toml:"ui_package"`
+}
+
+// InstallerUI styles the setup program's own window. Colors are Giode
+// colors ("#7c3aed", "rgba(0,0,0,.4)", "theme.primary"); pictures are
+// PNG or JPEG files of the project.
+type InstallerUI struct {
+	// Width and Height are the window's size in dp (640x420).
+	Width  int `toml:"width"`
+	Height int `toml:"height"`
+	// Background fills the window, BackgroundGradient's colors from top
+	// to bottom instead, and BackgroundImage covers it.
+	Background         string   `toml:"background"`
+	BackgroundGradient []string `toml:"background_gradient"`
+	BackgroundImage    string   `toml:"background_image"`
+	// Logo shows at the top, LogoHeight dp tall (48).
+	Logo       string `toml:"logo"`
+	LogoHeight int    `toml:"logo_height"`
+	// Text, Muted and Accent color the titles, the other text, and the
+	// checkboxes, progress bar and default primary button.
+	Text   string `toml:"text"`
+	Muted  string `toml:"muted"`
+	Accent string `toml:"accent"`
+	// Panel is a box behind each page's content, with PanelRadius
+	// corners.
+	Panel       string `toml:"panel"`
+	PanelRadius int    `toml:"panel_radius"`
+	FontFamily  string `toml:"font_family"`
+	// Radius rounds the window's corners (12; -1 for square).
+	Radius int  `toml:"radius"`
+	Dark   bool `toml:"dark"`
+	// Button is the primary button (Next, Install, Finish) and
+	// SecondaryButton the others.
+	Button          InstallerButton `toml:"button"`
+	SecondaryButton InstallerButton `toml:"secondary_button"`
+}
+
+// InstallerButton styles a button of the setup's window.
+type InstallerButton struct {
+	Background      string   `toml:"background"`
+	Gradient        []string `toml:"gradient"`
+	Color           string   `toml:"color"`
+	HoverBackground string   `toml:"hover_background"`
+	BorderColor     string   `toml:"border_color"`
+	BorderWidth     int      `toml:"border_width"`
+	Radius          int      `toml:"radius"`
+	Height          int      `toml:"height"`
+	Bold            bool     `toml:"bold"`
 }
 
 // InstallerPage is a custom page of the Windows setup program.

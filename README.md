@@ -387,6 +387,73 @@ Everything under `[windows.installer]`; see the [example](#giodetoml) for each s
   the same data as the built-in one (`{{.Name}}`, `{{.Version}}`, `{{range .Files}}`, the
   pages and options above), so it keeps working as the app changes.
 
+### A setup window of your own design
+
+For a setup that looks like your app rather than a Windows wizard, give it its own window
+with `[windows.installer.ui]`: a Giode app, frameless with rounded corners, in front of the
+NSIS setup, which then installs silently with the choices made in it (the folder, the
+shortcuts, the options). Its pages are the same - welcome, your pages, license, shortcuts,
+folder, options, installing with a progress bar, finish with Launch - and so are their texts,
+from the settings above.
+
+```toml
+[windows.installer.ui]
+width = 640                    # dp; the window's size (640x420)
+height = 420
+background_image = "assets/setup-bg.png"     # covers the window
+# background = "#0f172a"                     # or a color,
+# background_gradient = ["#1e1b4b", "#701a75"]  # or a gradient, top to bottom
+logo = "assets/logo.png"       # at the top; logo_height = 48
+text = "#ffffff"               # titles
+muted = "rgba(255,255,255,0.75)"   # other text
+accent = "#a78bfa"             # checkboxes, the progress bar
+panel = "rgba(15,10,40,0.45)"  # a box behind each page's content
+panel_radius = 14
+radius = 16                    # the window's corners (-1: square)
+dark = true                    # Giode's dark theme for the controls
+# font_family = "Inter"
+
+[windows.installer.ui.button]  # Next, Install, Finish
+gradient = ["#7c3aed", "#db2777"]   # or background = "#7c3aed"
+color = "#ffffff"
+hover_background = "#6d28d9"
+radius = 20
+height = 40
+bold = true
+
+[windows.installer.ui.secondary_button]  # Back, Cancel, Browse
+background = "rgba(255,255,255,0.12)"
+color = "#ffffff"
+border_color = "rgba(255,255,255,0.3)"
+border_width = 1
+radius = 20
+```
+
+`giode installer-preview` opens the window on your computer, whatever its system, with an
+installation that only pretends, to design it page by page.
+
+For a window of any design at all, write it yourself: set `ui_package` to a package of the
+project with `func Run(i *setup.Installer) error` (package
+`github.com/xmhrnx/giode/system/setup`). Lay out a Giode app as you like; `i.Info` has the
+app's name, version, license, options and pages from giode.toml, `i.DefaultChoices()` the
+starting choices, `i.Install(choices, progress)` installs (from a goroutine, reporting
+progress from 0 to 1), and `i.Launch(dir)` starts the app. `setup.DefaultUI(i)` is the
+built-in window, to start from.
+
+```go
+package installer
+
+import "github.com/xmhrnx/giode/system/setup"
+
+func Run(i *setup.Installer) error {
+	// Your own window; or start from the built-in one:
+	return setup.DefaultUI(i)
+}
+```
+
+Either way the setup is one `-setup.exe` that needs the project's giode to have
+`system/setup` (`giode upgrade`). The uninstaller is still NSIS's.
+
 `firewall = true` adds an inbound Windows Firewall rule for the app's executable on
 private and domain networks (`firewall_public = true` adds public ones), so a server or
 LAN discovery in the app works without Windows asking, and the uninstaller removes it. A

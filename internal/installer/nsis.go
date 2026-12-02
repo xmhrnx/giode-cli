@@ -413,6 +413,7 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "FileFunc.nsh"
 
 !define APPNAME {{q .Name}}
 !define APPID {{q .ID}}
@@ -590,6 +591,26 @@ Function .onInit
 	StrCpy $DesktopShortcut {{if .DesktopShortcut}}${BST_CHECKED}{{else}}${BST_UNCHECKED}{{end}}
 {{- range $i, $c := .Choices}}
 	StrCpy $Choice{{$i}} {{if $c.Default}}${BST_CHECKED}{{else}}${BST_UNCHECKED}{{end}}
+{{- end}}
+	; Choices made elsewhere - the app's own setup window runs this one
+	; silently with them: /STARTMENU=0|1 /DESKTOP=0|1 /CHOICE<n>=0|1.
+	${GetParameters} $R0
+	ClearErrors
+	${GetOptions} $R0 "/STARTMENU=" $R1
+	${IfNot} ${Errors}
+		StrCpy $StartMenuShortcut $R1
+	${EndIf}
+	ClearErrors
+	${GetOptions} $R0 "/DESKTOP=" $R1
+	${IfNot} ${Errors}
+		StrCpy $DesktopShortcut $R1
+	${EndIf}
+{{- range $i, $c := .Choices}}
+	ClearErrors
+	${GetOptions} $R0 "/CHOICE{{$i}}=" $R1
+	${IfNot} ${Errors}
+		StrCpy $Choice{{$i}} $R1
+	${EndIf}
 {{- end}}
 {{- if .PerMachine}}
 	${If} ${RunningX64}

@@ -53,6 +53,7 @@ func init() {
 		{"upgrade", "update the project to the latest giode", upgradeUsage, cmdUpgrade},
 		{"manifest", "print the Android manifest and Info.plist additions from giode.toml", manifestUsage, cmdManifest},
 		{"installer-script", "print the Windows setup script template, to customize the installer", installerScriptUsage, cmdInstallerScript},
+		{"installer-preview", "open the Windows setup program's own window on this computer, to design it", installerPreviewUsage, cmdInstallerPreview},
 		{"clean", "remove build output", cleanUsage, cmdClean},
 		{"self-update", "update the giode CLI to the latest release", selfUpdateUsage, cmdSelfUpdate},
 		{"version", "print the giode CLI version", "giode version", cmdVersion},

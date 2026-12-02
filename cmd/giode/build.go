@@ -94,6 +94,9 @@ type buildOpts struct {
 	output  string
 	work    bool
 	args    []string
+	// pkg builds another package of the project than app.package, and
+	// icon gives it another icon: the setup program's window.
+	pkg, icon string
 }
 
 func cmdBuild(args []string) error {
@@ -396,7 +399,14 @@ func buildTargetUncached(c *config.Config, target string, o buildOpts) (string, 
 		defer os.RemoveAll(symbols)
 		g.SymbolsDir = symbols
 	}
-	if err := gogio.Build(pkgPath(c), g); err != nil {
+	pkg := pkgPath(c)
+	if o.pkg != "" {
+		pkg = o.pkg
+		if o.icon != "" {
+			g.Icon = o.icon
+		}
+	}
+	if err := gogio.Build(pkg, g); err != nil {
 		return "", err
 	}
 	if symbols != "" {
@@ -415,7 +425,7 @@ func buildTargetUncached(c *config.Config, target string, o buildOpts) (string, 
 			return "", fmt.Errorf("making the PWA: %w", err)
 		}
 	}
-	if target == "windows" {
+	if target == "windows" && o.pkg == "" {
 		if _, err := windowsDLLs(c, g.Output); err != nil {
 			return "", err
 		}
@@ -458,6 +468,50 @@ func buildWindowsInstaller(c *config.Config, o buildOpts) (string, error) {
 	if o.output != "" {
 		out, _ = filepath.Abs(o.output)
 	}
+	opts := installerOptions(c, exe, out)
+	if opts.Files, err = windowsDLLs(c, exe); err != nil {
+		return "", err
+	}
+	for _, ft := range c.WindowsFileTypes() {
+		opts.FileTypes = append(opts.FileTypes, installer.FileType{ProgID: ft.ProgID, Name: ft.Name, Extensions: ft.Extensions, Icon: ft.Icon})
+	}
+	for _, v := range c.WindowsVerbs() {
+		opts.ContextMenu = append(opts.ContextMenu, installer.Verb{Key: v.Key, Label: v.Label, ID: v.ID, Arg: v.Arg, CLSID: v.CLSID})
+	}
+	if usesSetupUI(c) {
+		// NSIS installs, silently, inside the app's own setup window.
+		work, err := os.MkdirTemp("", "giode-setup-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(work)
+		opts.Output = filepath.Join(work, "setup.exe")
+		if err := installer.Build(opts); err != nil {
+			return "", err
+		}
+		if o.release {
+			if err := signWindows(c, opts.Output); err != nil {
+				return "", err
+			}
+		}
+		// Signed by buildTarget, for a release.
+		return out, buildSetupUI(c, o, opts, opts.Output, out)
+	}
+	if err := installer.Build(opts); err != nil {
+		return "", err
+	}
+	if o.release {
+		if err := signWindows(c, out); err != nil {
+			return "", err
+		}
+	}
+	return out, nil
+}
+
+// installerOptions are the setup program's options from giode.toml, for
+// the app's program exe and the setup at out; Files, FileTypes and the
+// context menu are added by the build.
+func installerOptions(c *config.Config, exe, out string) installer.Options {
 	inst := c.Windows.Installer
 	opts := installer.Options{
 		Name: c.App.Name, ID: c.App.ID, Version: c.App.Version,
@@ -479,24 +533,7 @@ func buildWindowsInstaller(c *config.Config, o buildOpts) (string, error) {
 	for _, ch := range inst.Options {
 		opts.Choices = append(opts.Choices, installer.Choice{ID: ch.ID, Label: ch.Label, Default: ch.Default})
 	}
-	if opts.Files, err = windowsDLLs(c, exe); err != nil {
-		return "", err
-	}
-	for _, ft := range c.WindowsFileTypes() {
-		opts.FileTypes = append(opts.FileTypes, installer.FileType{ProgID: ft.ProgID, Name: ft.Name, Extensions: ft.Extensions, Icon: ft.Icon})
-	}
-	for _, v := range c.WindowsVerbs() {
-		opts.ContextMenu = append(opts.ContextMenu, installer.Verb{Key: v.Key, Label: v.Label, ID: v.ID, Arg: v.Arg, CLSID: v.CLSID})
-	}
-	if err := installer.Build(opts); err != nil {
-		return "", err
-	}
-	if o.release {
-		if err := signWindows(c, out); err != nil {
-			return "", err
-		}
-	}
-	return out, nil
+	return opts
 }
 
 // gogioOptions turns giode.toml into gogio options for a target.
