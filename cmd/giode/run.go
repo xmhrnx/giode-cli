@@ -32,6 +32,9 @@ followed by launching the result:
 	macos     the macOS app bundle (on macOS)
 	android   a connected device or emulator: builds for its architecture,
 	          installs, launches and follows the app's log
+	ios       a connected iPhone or iPad: builds, signs with ios.profile,
+	          installs and launches, showing the app's output (macOS,
+	          Xcode 15 or later)
 	ios-sim   the booted iOS simulator, showing the app's output (macOS)
 	web       serves dist/web and prints the address to open
 
@@ -40,6 +43,7 @@ Short names work too: win, mac, sim, apk, browser, installer.
 Example:
 
 	giode run android
+	giode run ios
 	giode run mac
 	giode run -mcp
 `
@@ -47,7 +51,7 @@ Example:
 func cmdRun(args []string) error {
 	fs := flags("run", runUsage)
 	dir := fs.String("C", ".", "project directory")
-	device := fs.String("device", "", "Android device serial or simulator UDID (giode devices)")
+	device := fs.String("device", "", "Android device serial, iPhone name or UDID, or simulator UDID (giode devices)")
 	mcp := fs.Bool("mcp", false, "start giode's MCP server so an AI agent can drive the app (GIODE_MCP=1)")
 	release := fs.Bool("release", false, "run a release build, signed as giode build -release signs it")
 	fs.BoolVar(&verbose, "x", false, "print the commands run")
@@ -133,7 +137,7 @@ func cmdRun(args []string) error {
 	case "ios-sim":
 		return runIOSSim(c, *device, appArgs)
 	case "ios":
-		return errors.New("giode runs iOS apps in the simulator (giode run ios-sim); install device builds with Xcode's Devices window or Apple Configurator")
+		return runIOSDevice(c, *device, o, appArgs)
 	case "web":
 		return runWeb(c)
 	}

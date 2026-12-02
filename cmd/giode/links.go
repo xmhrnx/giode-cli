@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/xmhrnx/giode-cli/internal/config"
@@ -72,6 +73,12 @@ func cmdLinks(args []string) error {
 		}
 		if err := os.WriteFile(filepath.Join(wk, "assetlinks.json"), al, 0o644); err != nil {
 			return err
+		}
+		if c.IOS.TeamID == "" && c.IOS.Profile != "" && runtime.GOOS == "darwin" {
+			// The team that signs the app: the provisioning profile's.
+			if p, err := readProfile(c.Path(c.IOS.Profile)); err == nil && len(p.TeamIDs) > 0 {
+				c.IOS.TeamID = p.TeamIDs[0]
+			}
 		}
 		if c.IOS.TeamID == "" {
 			fmt.Fprintln(os.Stderr, "  note: set ios.team_id for apple-app-site-association")

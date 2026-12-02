@@ -54,8 +54,8 @@ target needs.
 | `giode build` (no target) | Builds for this computer's platform: `macos`, `windows` or `linux`, the same as `giode build desktop`. |
 | `giode init` | Adds `giode.toml` to an existing Go module. |
 | `giode build <target>...` | Builds into `dist/<platform>`. Targets: `android` (APK), `aab` (Play bundle), `ios` (IPA), `ios-sim`, `macos` (universal), `dmg`, `mas` (Mac App Store package), `windows`, `windows-installer` (setup program), `msix`, `winget`, `linux`, `deb`, `rpm`, `appimage`, `flatpak`, `snap`, `flathub` (a Flathub submission built from source), `web`, `desktop` (this computer) and `all` (every target this computer has the tools and settings for, within `app.platforms`; it lists what it skips and why). `-release` signs with your certificates. Each step shows live as it runs, with a summary at the end. |
-| `giode run [target]` | Builds for a target and runs it: `desktop` (default: `go build`, then the program), `linux`, `windows` (Wine off Windows), `windows-installer`, `macos`, `android` (builds the device's architecture, installs, launches, follows the log), `ios-sim`, `web` (serves `dist/web`). `-mcp` starts giode's MCP server so an AI agent can drive the app. |
-| `giode devices` | Lists Android devices and booted iOS simulators. |
+| `giode run [target]` | Builds for a target and runs it: `desktop` (default: `go build`, then the program), `linux`, `windows` (Wine off Windows), `windows-installer`, `macos`, `android` (builds the device's architecture, installs, launches, follows the log), `ios` (a connected iPhone or iPad: builds, signs with `ios.profile`, installs and launches with the app's output, through Xcode 15's `devicectl`; `-device` picks one by name or UDID), `ios-sim`, `web` (serves `dist/web`). `-mcp` starts giode's MCP server so an AI agent can drive the app. |
+| `giode devices` | Lists Android devices, booted iOS simulators, and the iPhones and iPads paired with this Mac. |
 | `giode doctor` | Checks Go, the Android SDK, build tools, platform, NDK and JDK, Xcode, and Gio's Linux libraries, with install commands for what's missing. |
 | `giode keystore` | Creates an Android release keystore and points `giode.toml` at it. |
 | `giode cert` | Creates a self-signed Windows code signing certificate for testing and points `giode.toml` at it. |
@@ -157,7 +157,8 @@ libraries = ["libs/vendor.aar"]   # local .aar and .jar files built in
 min_os = 15
 icon = "assets/icon-ios.png"  # opaque, full-bleed: iOS rounds the corners (default app.icon)
 launch_image = "assets/logo.png"  # centred on the launch screen, the @3x image
-profile = "Agent.mobileprovision"   # for device builds ($GIODE_IOS_PROFILE overrides)
+profile = "Agent.mobileprovision"   # for device builds ($GIODE_IOS_PROFILE overrides; keep development profiles, which list device UDIDs, out of public repos)
+team_id = "ABCDE12345"        # not secret; for giode links (default: the profile's team)
 push = "production"           # giode/services/push: aps-environment (development or production)
 share_profile = "AgentShare.mobileprovision"  # app.share_target's extension ($GIODE_IOS_SHARE_PROFILE)
 app_group = "group.com.example.agent"         # the extension's App Group (this is the default)
@@ -346,7 +347,7 @@ rest are unsigned.
 | Android | `android.keystore` | `GIODE_KEYSTORE_PASS=... giode keystore` creates one. Keep it and its password safe: Google Play only accepts updates signed with it (with Play App Signing, it's your upload key). |
 | Windows | `windows.signing`: an Authenticode `.pfx`, or a `command` | Signs the executable and the setup program, with a timestamp so signatures outlive the certificate. Uses `signtool` on Windows and `osslsigncode` elsewhere. For keys in a hardware token or a cloud service (Azure Trusted Signing, a KMS), give `command` with `{file}` where the file goes. `giode cert` makes a self-signed certificate to test with; for public releases, use one from a certificate authority so SmartScreen doesn't warn. |
 | macOS | `macos.identity` (or `macos.profile`) | A "Developer ID Application" identity in your keychain; without `macos.identity`, the keychain's only one. With `macos.notary_id` and the app-specific password in `$GIODE_NOTARY_PASS`, the app is also notarized, so Gatekeeper opens it once downloaded; signed but not notarized, macOS refuses it. `$GIODE_MACOS_IDENTITY`, `$GIODE_NOTARY_ID` and `$GIODE_NOTARY_TEAM_ID` (by default the identity's team) override the settings, for CI secrets. |
-| iOS | `ios.profile` | Device builds always need a provisioning profile; the matching identity must be in your keychain. |
+| iOS | `ios.profile` | Device builds always need a provisioning profile; the matching identity must be in your keychain. `giode run ios` installs a build on a connected iPhone or iPad, which needs an iOS App Development (or Ad Hoc) profile listing it; it says which UDID to add when the profile doesn't. |
 
 `giode sign <file>...` signs other Windows files the same way.
 

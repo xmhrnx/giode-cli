@@ -21,7 +21,8 @@ const devicesUsage = `
 Usage: giode devices
 
 Lists connected Android devices and emulators, and on macOS the booted
-iOS simulators, with the IDs giode run -device takes.
+iOS simulators and the iPhones and iPads paired with this Mac, with the
+IDs giode run -device takes.
 `
 
 func cmdDevices(args []string) error {
@@ -60,6 +61,17 @@ func cmdDevices(args []string) error {
 		}
 		if n == 0 {
 			fmt.Println("   none booted (open Simulator.app)")
+		}
+		fmt.Println("iPhones and iPads:")
+		switch devs, err := listIOSDevices(); {
+		case !hasDevicectl():
+			fmt.Println("   listing them needs Xcode 15 or later")
+		case err != nil:
+			fmt.Println("  ", err)
+		case len(devs) == 0:
+			fmt.Println("   none paired (connect one with a cable, unlock it and tap Trust)")
+		default:
+			fmt.Println(deviceList(devs))
 		}
 	}
 	return nil
