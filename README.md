@@ -68,6 +68,7 @@ target needs.
 | `giode licenses` | Writes the licenses of the app's Go modules (on any platform) and Go's to `assets/licenses.json` (or `app.licenses`, refreshed on every build) for `giode.LicensesView`. |
 | `giode upgrade [version]` | Updates the project's giode dependency and tidies `go.mod`. A project still importing `github.com/mehran9675/giode` is moved to `github.com/xmhrnx/giode`. |
 | `giode manifest [android\|ios\|macos]` | Prints what `giode.toml` adds to the manifest and Info.plist. |
+| `giode installer-script` | Prints the NSIS template the Windows setup program is built from, to edit and use with `windows.installer.script`. |
 | `giode clean` | Removes `dist`. |
 | `giode self-update` | Updates the CLI to the latest release. |
 
@@ -184,6 +185,22 @@ microphone = "To dictate messages."
 [macos.plist]
 LSApplicationCategoryType = "public.app-category.utilities"   # the Mac App Store requires it
 
+[macos.dmg]                    # the window the disk image opens in (giode build dmg)
+# background = "assets/dmg-background.png"       # the window's size in points, e.g. 660x400
+# background_2x = "assets/dmg-background@2x.png" # the same at twice the size, for Retina
+# window_size = [660, 400]       # default: the background's size, or 640x400
+# window_position = [200, 120]
+# icon_size = 128
+# text_size = 12
+# app_position = [165, 200]      # the app's icon center (default: a quarter in, across the middle)
+# applications_position = [495, 200]
+# no_applications_link = true    # leave out the link to /Applications
+# volume_name = "Notes 2"        # the disk's name (default: app.name)
+# volume_icon = "assets/disk.png"  # the disk's icon, .icns or PNG (default: the app's)
+# [[macos.dmg.file]]             # more files in the window
+# path = "assets/README.pdf"
+# position = [330, 340]
+
 [macos.store]                  # giode build mas
 profile = "store.provisionprofile"   # the Mac App Store profile; $GIODE_MACOS_STORE_PROFILE overrides it
 # installer_identity = "3rd Party Mac Developer Installer: Example Ltd (ABCDE12345)"  # found in the keychain by default
@@ -198,10 +215,34 @@ pkg_config_path = "win64/lib/pkgconfig" # the Windows libraries' .pc files
 [windows.installer]
 per_machine = false           # true: all users, Program Files, asks for admin
 desktop_shortcut = true
+# start_menu = false          # no Start menu shortcut (on by default)
+# choose_shortcuts = true     # a page where the user ticks the Start menu and desktop shortcuts
+# run_after_install = false   # no "Run" box on the finish page (on by default)
 license = "assets/license.txt"
 firewall = true               # inbound firewall rule for the app; removed on uninstall
 # firewall_public = true      # also on public networks (default: private and domain)
 firewall_ports = ["tcp:53317-53318", "udp:53317"]  # the MSIX's rules: these ports (default: all)
+# icon = "assets/setup.png"               # the setup program's icon (default: app.icon)
+# welcome_image = "assets/installer-side.png"   # 164x314, left of the welcome and finish pages
+# header_image = "assets/installer-header.png"  # 150x57, top right of the other pages
+# welcome_title = "Welcome to Notes"
+# welcome_text = "This installs Notes 2.\n\nClose other copies of Notes first."
+# finish_title = "Notes is ready"
+# finish_text = "Find it in the Start menu."
+# pages = ["welcome", "whatsnew", "license", "shortcuts", "directory", "options", "install", "finish"]
+# script = "assets/installer.nsi.tmpl"    # your own NSIS template (giode installer-script prints the built-in one)
+
+# [[windows.installer.page]]   # a page of your own
+# id = "whatsnew"
+# title = "What's new"
+# subtitle = "In Notes 2"
+# text = "Sync between your computers.\nTags and saved searches."
+# image = "assets/whatsnew.png"   # above the text, scaled to the page
+
+# [[windows.installer.option]] # a checkbox on the options page; the app reads installer-options.json
+# id = "launch-at-login"
+# label = "Start Notes when I sign in"
+# default = true
 
 [windows.signing]
 certificate = "codesign.pfx"  # password in $GIODE_WINDOWS_CERT_PASS
@@ -319,6 +360,33 @@ current user into `%LOCALAPPDATA%\Programs`, without an administrator prompt;
 `per_machine = true` installs for everyone into Program Files. It runs silently with
 `/S`. The uninstaller isn't signed yet.
 
+### Customizing the installer
+
+Everything under `[windows.installer]`; see the [example](#giodetoml) for each setting.
+
+- **Shortcuts:** `start_menu = false` leaves out the Start menu shortcut, `desktop_shortcut`
+  adds a desktop one, and `choose_shortcuts = true` adds a page where the user ticks them
+  (ticked as those two say). `run_after_install = false` drops the finish page's "Run" box.
+- **Pictures:** `welcome_image` runs down the left of the welcome and finish pages (164x314)
+  and `header_image` sits at the top right of the others (150x57); PNG or JPEG, scaled and
+  cropped to fit. `icon` gives the setup program an icon of its own.
+- **Texts:** `welcome_title`, `welcome_text`, `finish_title` and `finish_text` replace the
+  welcome and finish pages' texts; `\n` breaks a line.
+- **Pages of your own:** each `[[windows.installer.page]]` adds a page with a title, a
+  subtitle, text and a picture above it.
+- **Options:** each `[[windows.installer.option]]` adds a checkbox to an options page. The
+  choices are saved as `installer-options.json` next to the app's executable
+  (`{"launch-at-login": true, "telemetry": false}`) for the app to read on its first run; a
+  silent install (`/S`) saves the defaults.
+- **Order:** `pages` lists the pages in order, built-in (`welcome`, `license`, `shortcuts`,
+  `directory`, `options`, `install`, `finish`) and your own by `id`; a page left out isn't
+  shown. By default the order is welcome, your pages, license, shortcuts, directory, options,
+  install, finish, each when there's something for it.
+- **A script of your own:** for anything else, `giode installer-script > assets/installer.nsi.tmpl`
+  prints the NSIS script template giode uses; edit it and set `script` to its path. It gets
+  the same data as the built-in one (`{{.Name}}`, `{{.Version}}`, `{{range .Files}}`, the
+  pages and options above), so it keeps working as the app changes.
+
 `firewall = true` adds an inbound Windows Firewall rule for the app's executable on
 private and domain networks (`firewall_public = true` adds public ones), so a server or
 LAN discovery in the app works without Windows asking, and the uninstaller removes it. A
@@ -382,6 +450,21 @@ repository has `MACOS_STORE_CERT_BASE64` and `MACOS_STORE_CERT_PASS` (the Apple 
 .p12), `MACOS_INSTALLER_CERT_BASE64` and `MACOS_INSTALLER_CERT_PASS` (the installer .p12),
 and `MACOS_PROFILE_BASE64` (the profile). It attaches the .pkg to the release beside the
 .dmg; upload it with Transporter.
+
+### The disk image's window
+
+A `dmg` opens in Finder showing the app and a link to Applications to drag it onto.
+`[macos.dmg]` lays that window out: a `background` picture (with `background_2x` for Retina
+displays, combined into one TIFF), the window's size and position, the icons' size, where
+the app, the Applications link and more files (`[[macos.dmg.file]]`, a README, a license)
+sit, the disk's name and its icon (the app's by default). Without a background the window is
+640x400, the app a quarter in from the left and the link a quarter in from the right.
+
+Finder arranges the window while the image is built - the layout is saved in the disk's
+`.DS_Store` - so building needs a logged-in session that lets Terminal (or the CI agent)
+control Finder: macOS asks once, under Privacy & Security > Automation. GitHub's macOS runners
+allow it. Where Finder can't, the image is made anyway in Finder's default layout, with a
+warning.
 
 `-release` builds of `macos` and `dmg` sign with `macos.identity` (Developer ID) when it's set,
 and use `macos.profile` only without it.

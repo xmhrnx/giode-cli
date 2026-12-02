@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -348,11 +349,26 @@ func buildDMG(c *config.Config, o buildOpts) (string, error) {
 	if err := run(exec.Command("ditto", app, filepath.Join(stage, filepath.Base(app)))); err != nil {
 		return "", err
 	}
-	if err := os.Symlink("/Applications", filepath.Join(stage, "Applications")); err != nil {
-		return "", err
+	dmg := c.MacOS.DMG
+	if !dmg.NoApplicationsLink {
+		if err := os.Symlink("/Applications", filepath.Join(stage, "Applications")); err != nil {
+			return "", err
+		}
 	}
 	os.Remove(out)
-	if err := createDMG(c.App.Name, stage, out); err != nil {
+	if dmg.Styled() {
+		// The window laid out as macos.dmg says.
+		l, err := resolveDMGLayout(c, app)
+		if err != nil {
+			return "", err
+		}
+		if err := stageStyledDMG(c, stage, app, l); err != nil {
+			return "", err
+		}
+		if err := createStyledDMG(l, stage, out); err != nil {
+			return "", err
+		}
+	} else if err := createDMG(cmp.Or(dmg.VolumeName, c.App.Name), stage, out); err != nil {
 		return "", err
 	}
 	if o.release && c.MacOS.Identity != "" {

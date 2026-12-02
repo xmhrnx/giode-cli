@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/xmhrnx/giode-cli/internal/installer"
 )
 
 const devicesUsage = `
@@ -378,5 +380,26 @@ func cmdClean(args []string) error {
 		return err
 	}
 	fmt.Println("Removed", relPath(out))
+	return nil
+}
+
+const installerScriptUsage = `
+Usage: giode installer-script > assets/installer.nsi.tmpl
+
+Prints the NSIS script template giode builds the Windows setup program
+from (giode build windows-installer). Save it, edit it - its pages,
+texts, pictures, what it installs and registers - and point
+windows.installer.script at it in giode.toml: the installer is then
+built from your copy, with the same data (the app's name, files,
+shortcuts, pages and options from giode.toml). Most changes need no
+script: see the [windows.installer] settings.
+`
+
+func cmdInstallerScript(args []string) error {
+	fs := flags("installer-script", installerScriptUsage)
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	fmt.Print(installer.Template())
 	return nil
 }

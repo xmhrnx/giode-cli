@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -286,5 +287,23 @@ func TestStoreEntitlements(t *testing.T) {
 	}
 	if got := (&Config{}).StoreEntitlements(); len(got) != 1 || got["com.apple.security.app-sandbox"] != true {
 		t.Errorf("no entitlements set: %v, want the sandbox alone", got)
+	}
+}
+
+func TestValidateInstallerPages(t *testing.T) {
+	w := WindowsInstaller{
+		CustomPages: []InstallerPage{{ID: "intro"}, {ID: "welcome"}, {ID: "bad id"}},
+		Pages:       []string{"welcome", "intro", "nope", "intro"},
+		Options:     []InstallerOption{{ID: "a", Label: "A"}, {ID: "a", Label: "again"}, {ID: "b"}},
+	}
+	got := fmt.Sprint(w.validate())
+	for _, want := range []string{`id "welcome" is taken`, `id "bad id" must be`, `unknown page "nope"`, `"intro" is listed twice`, `must include "install"`, `id "a" is used twice`, `option[2]: label is required`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("errors lack %s:\n%s", want, got)
+		}
+	}
+	ok := WindowsInstaller{CustomPages: []InstallerPage{{ID: "intro"}}, Pages: []string{"welcome", "intro", "install"}, Options: []InstallerOption{{ID: "x", Label: "X"}}}
+	if errs := ok.validate(); len(errs) > 0 {
+		t.Errorf("valid settings: %v", errs)
 	}
 }

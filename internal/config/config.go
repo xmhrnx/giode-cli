@@ -283,6 +283,82 @@ type MacOS struct {
 	Push string `toml:"push"`
 	// Store configures Mac App Store builds (giode build mas).
 	Store MacOSStore `toml:"store"`
+	// DMG lays out the disk image's window (giode build dmg): a
+	// background picture, where the app and the Applications link go,
+	// more files, the disk's icon.
+	DMG MacOSDMG `toml:"dmg"`
+}
+
+// MacOSDMG lays out the window a disk image opens in, where the user
+// drags the app onto Applications. Left out, the image holds the app
+// and the link in Finder's default window.
+type MacOSDMG struct {
+	// Background is the picture behind the icons, the size of the window
+	// in points; Background2x the same picture at twice the size, for
+	// Retina displays. PNG or JPEG.
+	Background   string `toml:"background"`
+	Background2x string `toml:"background_2x"`
+	// WindowSize is the window's content size in points, [width,
+	// height]: the background's size, or 640x400 without one.
+	// WindowPosition is where it opens on the screen, [x, y].
+	WindowSize     []int `toml:"window_size"`
+	WindowPosition []int `toml:"window_position"`
+	// IconSize is the icons' size in points (128), TextSize their
+	// labels' (12).
+	IconSize int `toml:"icon_size"`
+	TextSize int `toml:"text_size"`
+	// AppPosition and ApplicationsPosition are the centers of the app's
+	// icon and of the Applications link in the window, [x, y]: across
+	// the middle, a quarter in from each side, when left out.
+	AppPosition          []int `toml:"app_position"`
+	ApplicationsPosition []int `toml:"applications_position"`
+	// NoApplicationsLink leaves the Applications link out.
+	NoApplicationsLink bool `toml:"no_applications_link"`
+	// Files are more files on the disk image - a README, a license -
+	// each at a position in the window ([[macos.dmg.file]]).
+	Files []DMGFile `toml:"file"`
+	// VolumeName names the disk; the app's name when left out.
+	VolumeName string `toml:"volume_name"`
+	// VolumeIcon is the disk's icon, a .icns file or a PNG; the app's
+	// icon when left out.
+	VolumeIcon string `toml:"volume_icon"`
+}
+
+// DMGFile is a file on the disk image and where it shows in its window.
+type DMGFile struct {
+	Path     string `toml:"path"`
+	Position []int  `toml:"position"`
+}
+
+// Styled reports whether the disk image's window is laid out.
+func (d MacOSDMG) Styled() bool {
+	return d.Background != "" || len(d.WindowSize) > 0 || len(d.WindowPosition) > 0 || d.IconSize > 0 ||
+		d.TextSize > 0 || len(d.AppPosition) > 0 || len(d.ApplicationsPosition) > 0 || d.NoApplicationsLink ||
+		len(d.Files) > 0 || d.VolumeIcon != ""
+}
+
+// validate checks the disk image's layout.
+func (d MacOSDMG) validate() []error {
+	var errs []error
+	pair := func(key string, v []int) {
+		if len(v) != 0 && len(v) != 2 {
+			errs = append(errs, fmt.Errorf("macos.dmg.%s must be [x, y] (or [width, height])", key))
+		}
+	}
+	pair("window_size", d.WindowSize)
+	pair("window_position", d.WindowPosition)
+	pair("app_position", d.AppPosition)
+	pair("applications_position", d.ApplicationsPosition)
+	for i, f := range d.Files {
+		if f.Path == "" {
+			errs = append(errs, fmt.Errorf("macos.dmg.file[%d]: path is required", i))
+		}
+		pair(fmt.Sprintf("file[%d].position", i), f.Position)
+	}
+	if d.Background2x != "" && d.Background == "" {
+		errs = append(errs, errors.New("macos.dmg.background_2x needs macos.dmg.background, the picture at its size in points"))
+	}
+	return errs
 }
 
 // MacOSStore configures Mac App Store builds: an app signed with the
@@ -429,6 +505,131 @@ type WindowsInstaller struct {
 	// does: it declares them in its manifest, which Firewall (or these
 	// ports) turns on.
 	FirewallPorts []string `toml:"firewall_ports"`
+
+	// StartMenu adds a Start menu shortcut; on when left out.
+	StartMenu *bool `toml:"start_menu"`
+	// ChooseShortcuts shows a page where the user chooses the Start menu
+	// and desktop shortcuts, ticked as StartMenu and DesktopShortcut say.
+	ChooseShortcuts bool `toml:"choose_shortcuts"`
+	// RunAfterInstall offers to start the app on the finish page; on
+	// when left out.
+	RunAfterInstall *bool `toml:"run_after_install"`
+	// Pages are the setup program's pages, in order: "welcome",
+	// "license", "shortcuts", "directory", "options", "install",
+	// "finish", and the ids of custom pages. Left out, it shows welcome,
+	// the custom pages, license, shortcuts, directory, options, install
+	// and finish, each when there's something for it.
+	Pages []string `toml:"pages"`
+	// Icon is the setup program's icon (a PNG); the app's icon when left
+	// out.
+	Icon string `toml:"icon"`
+	// WelcomeImage is the picture down the left of the welcome and finish
+	// pages, 164x314 (it's scaled and cropped to fit); HeaderImage the
+	// one at the top right of the other pages, 150x57.
+	WelcomeImage string `toml:"welcome_image"`
+	HeaderImage  string `toml:"header_image"`
+	// WelcomeTitle, WelcomeText, FinishTitle and FinishText replace the
+	// welcome and finish pages' texts.
+	WelcomeTitle string `toml:"welcome_title"`
+	WelcomeText  string `toml:"welcome_text"`
+	FinishTitle  string `toml:"finish_title"`
+	FinishText   string `toml:"finish_text"`
+	// CustomPages are pages of the app's own: a title, a subtitle, text
+	// and an optional picture ([[windows.installer.page]]).
+	CustomPages []InstallerPage `toml:"page"`
+	// Options are checkboxes on an options page whose choices the app
+	// reads after install from installer-options.json next to its
+	// program ([[windows.installer.option]]).
+	Options []InstallerOption `toml:"option"`
+	// Script replaces the setup script with a template of your own: the
+	// NSIS script giode generates, as giode installer-script prints it,
+	// edited. It gets the same data.
+	Script string `toml:"script"`
+}
+
+// InstallerPage is a custom page of the Windows setup program.
+type InstallerPage struct {
+	// ID names it in windows.installer.pages.
+	ID string `toml:"id"`
+	// Title and Subtitle head the page; Text fills it.
+	Title    string `toml:"title"`
+	Subtitle string `toml:"subtitle"`
+	Text     string `toml:"text"`
+	// Image is a picture above the text (a PNG or JPEG), scaled to the
+	// page's width.
+	Image string `toml:"image"`
+}
+
+// InstallerOption is a checkbox on the Windows setup program's options
+// page.
+type InstallerOption struct {
+	// ID is its key in installer-options.json.
+	ID    string `toml:"id"`
+	Label string `toml:"label"`
+	// Default ticks it.
+	Default bool `toml:"default"`
+}
+
+// installerPageNames are the built-in pages of the Windows setup
+// program.
+var installerPageNames = map[string]bool{
+	"welcome": true, "license": true, "shortcuts": true, "directory": true,
+	"options": true, "install": true, "finish": true,
+}
+
+// validate checks the setup program's pages and options.
+func (w WindowsInstaller) validate() []error {
+	var errs []error
+	ids := map[string]bool{}
+	for i, p := range w.CustomPages {
+		switch {
+		case !optionIDRE.MatchString(p.ID):
+			errs = append(errs, fmt.Errorf("windows.installer.page[%d]: id %q must be letters, digits, - and _", i, p.ID))
+		case installerPageNames[p.ID] || ids[p.ID]:
+			errs = append(errs, fmt.Errorf("windows.installer.page[%d]: id %q is taken", i, p.ID))
+		}
+		ids[p.ID] = true
+	}
+	seen := map[string]bool{}
+	install := false
+	for _, name := range w.Pages {
+		if !installerPageNames[name] && !ids[name] {
+			errs = append(errs, fmt.Errorf("windows.installer.pages: unknown page %q (welcome, license, shortcuts, directory, options, install, finish, or a custom page's id)", name))
+		}
+		if seen[name] {
+			errs = append(errs, fmt.Errorf("windows.installer.pages: %q is listed twice", name))
+		}
+		seen[name] = true
+		install = install || name == "install"
+	}
+	if len(w.Pages) > 0 && !install {
+		errs = append(errs, errors.New(`windows.installer.pages must include "install", the page that installs`))
+	}
+	opts := map[string]bool{}
+	for i, o := range w.Options {
+		switch {
+		case !optionIDRE.MatchString(o.ID):
+			errs = append(errs, fmt.Errorf("windows.installer.option[%d]: id %q must be letters, digits, - and _", i, o.ID))
+		case opts[o.ID]:
+			errs = append(errs, fmt.Errorf("windows.installer.option[%d]: id %q is used twice", i, o.ID))
+		}
+		opts[o.ID] = true
+		if o.Label == "" {
+			errs = append(errs, fmt.Errorf("windows.installer.option[%d]: label is required", i))
+		}
+	}
+	return errs
+}
+
+// optionIDRE matches installer page and option ids.
+var optionIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// On is *b, or def when it's unset.
+func On(b *bool, def bool) bool {
+	if b == nil {
+		return def
+	}
+	return *b
 }
 
 // FirewallPort is an inbound port range of WindowsInstaller.FirewallPorts.
@@ -748,6 +949,8 @@ func (c *Config) Validate() error {
 	if _, err := c.Windows.Installer.ParseFirewallPorts(); err != nil {
 		errs = append(errs, err)
 	}
+	errs = append(errs, c.Windows.Installer.validate()...)
+	errs = append(errs, c.MacOS.DMG.validate()...)
 	if c.Linux.AppID != "" {
 		if err := CheckAppID(c.Linux.AppID); err != nil {
 			errs = append(errs, fmt.Errorf("linux.app_id: %w", err))

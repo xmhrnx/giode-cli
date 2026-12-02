@@ -52,6 +52,32 @@ type Options struct {
 	// and removes it on uninstall. A per-user installer asks for
 	// administrator rights for this step alone; declining skips the rule.
 	Firewall, FirewallPublic bool
+	// StartMenu adds a Start menu shortcut. ChooseShortcuts lets the
+	// user choose the shortcuts on a page of their own, ticked as
+	// StartMenu and DesktopShortcut say.
+	StartMenu, ChooseShortcuts bool
+	// RunAfterInstall offers to start the app on the finish page.
+	RunAfterInstall bool
+	// Pages are the pages in order (see PageNames); empty shows the
+	// usual ones (DefaultPages).
+	Pages []string
+	// WelcomeImage (164x314, down the left of the welcome and finish
+	// pages) and HeaderImage (150x57, at the top right of the others)
+	// are PNG or JPEG pictures, scaled and cropped to fit. InstallerIcon
+	// replaces Icon as the setup program's icon.
+	WelcomeImage, HeaderImage, InstallerIcon string
+	// WelcomeTitle, WelcomeText, FinishTitle and FinishText replace the
+	// welcome and finish pages' texts.
+	WelcomeTitle, WelcomeText, FinishTitle, FinishText string
+	// CustomPages are pages of the app's own.
+	CustomPages []Page
+	// Choices are checkboxes on the options page; their states go to
+	// installer-options.json in the install folder, as
+	// {"id": true, ...}.
+	Choices []Choice
+	// Script is a template of the setup script to use instead of the
+	// built-in one (see Template), with the same data.
+	Script string
 	// Output is the setup program to write.
 	Output string
 	// Verbose prints the makensis command and its output.
@@ -65,6 +91,43 @@ type FileType struct {
 	ProgID, Name string
 	Extensions   []string
 	Icon         string
+}
+
+// Page is a custom page: a title, a subtitle, text, and an optional
+// picture above the text (a PNG or JPEG).
+type Page struct {
+	ID, Title, Subtitle, Text, Image string
+}
+
+// Choice is a checkbox on the options page.
+type Choice struct {
+	ID, Label string
+	Default   bool
+}
+
+// PageNames are the built-in pages.
+var PageNames = []string{"welcome", "license", "shortcuts", "directory", "options", "install", "finish"}
+
+// DefaultPages are the pages shown when Options.Pages is empty: the
+// welcome page, the custom pages, then the license, shortcuts,
+// directory and options pages when there's something for them, the
+// installation and the finish page.
+func DefaultPages(o Options) []string {
+	pages := []string{"welcome"}
+	for _, p := range o.CustomPages {
+		pages = append(pages, p.ID)
+	}
+	if o.License != "" {
+		pages = append(pages, "license")
+	}
+	if o.ChooseShortcuts {
+		pages = append(pages, "shortcuts")
+	}
+	pages = append(pages, "directory")
+	if len(o.Choices) > 0 {
+		pages = append(pages, "options")
+	}
+	return append(pages, "install", "finish")
 }
 
 // Verb is an Explorer context menu entry: a key under
@@ -94,29 +157,59 @@ func Build(o Options) error {
 		return err
 	}
 	defer os.RemoveAll(work)
-	d := scriptData{
-		Options: o,
-		ExeName: filepath.Base(o.Exe),
-		Exe:     abs(o.Exe),
-		Output:  abs(o.Output),
-	}
-	if o.Icon != "" {
+	d := newScriptData(o)
+	d.Exe, d.Output = abs(o.Exe), abs(o.Output)
+	if icon := cmpOr(o.InstallerIcon, o.Icon); icon != "" {
 		d.IconFile = filepath.Join(work, "app.ico")
-		if err := writeICO(o.Icon, d.IconFile); err != nil {
+		if err := writeICO(icon, d.IconFile); err != nil {
 			return fmt.Errorf("installer icon: %w", err)
 		}
 	}
 	if o.License != "" {
 		d.License = abs(o.License)
 	}
+	if o.WelcomeImage != "" {
+		d.WelcomeBMP = filepath.Join(work, "welcome.bmp")
+		if _, err := writeBMP(o.WelcomeImage, d.WelcomeBMP, 164, 314, true); err != nil {
+			return fmt.Errorf("welcome image: %w", err)
+		}
+	}
+	if o.HeaderImage != "" {
+		d.HeaderBMP = filepath.Join(work, "header.bmp")
+		if _, err := writeBMP(o.HeaderImage, d.HeaderBMP, 150, 57, true); err != nil {
+			return fmt.Errorf("header image: %w", err)
+		}
+	}
+	for i := range d.Custom {
+		p := &d.Custom[i]
+		if p.Image == "" {
+			continue
+		}
+		p.BMP = filepath.Join(work, fmt.Sprintf("page%d.bmp", i))
+		size, err := writeBMP(p.Image, p.BMP, customImageW, customImageH, false)
+		if err != nil {
+			return fmt.Errorf("page %s's image: %w", p.ID, err)
+		}
+		p.BMPWidth, p.BMPHeight = size.X, size.Y
+	}
 	for _, f := range append([]string{o.Exe}, o.Files...) {
 		if st, err := os.Stat(f); err == nil {
 			d.SizeKB += (st.Size() + 1023) / 1024
 		}
 	}
+	tmpl := nsisTemplate
+	if o.Script != "" {
+		src, err := os.ReadFile(o.Script)
+		if err != nil {
+			return fmt.Errorf("installer script: %w", err)
+		}
+		if tmpl, err = template.New(filepath.Base(o.Script)).Funcs(templateFuncs).Parse(string(src)); err != nil {
+			return fmt.Errorf("installer script: %w", err)
+		}
+	}
 	var script bytes.Buffer
-	if err := nsisTemplate.Execute(&script, d); err != nil {
-		return err
+	if err := tmpl.Execute(&script, d); err != nil {
+		return fmt.Errorf("installer script: %w", err)
 	}
 	nsi := filepath.Join(work, "setup.nsi")
 	if err := os.WriteFile(nsi, script.Bytes(), 0o644); err != nil {
@@ -144,9 +237,47 @@ func Build(o Options) error {
 // Script returns the NSIS script Build would compile, for tests and
 // for customizing.
 func Script(o Options) (string, error) {
+	d := newScriptData(o)
+	d.IconFile, d.License = cmpOr(o.InstallerIcon, o.Icon), o.License
+	d.WelcomeBMP, d.HeaderBMP = o.WelcomeImage, o.HeaderImage
+	for i := range d.Custom {
+		if d.Custom[i].Image != "" {
+			d.Custom[i].BMP, d.Custom[i].BMPWidth, d.Custom[i].BMPHeight = d.Custom[i].Image, customImageW, customImageH
+		}
+	}
 	var b bytes.Buffer
-	err := nsisTemplate.Execute(&b, scriptData{Options: o, ExeName: filepath.Base(o.Exe), Exe: o.Exe, Output: o.Output, IconFile: o.Icon, License: o.License})
+	err := nsisTemplate.Execute(&b, d)
 	return b.String(), err
+}
+
+// Template is the built-in setup script, a Go text/template: the
+// starting point for Options.Script. q quotes a string for NSIS, base
+// takes a path's file name, escaped, and text quotes text with its line
+// breaks.
+func Template() string { return nsisSource }
+
+// newScriptData is d for o, but for the files Build prepares.
+func newScriptData(o Options) scriptData {
+	d := scriptData{Options: o, ExeName: filepath.Base(o.Exe), Exe: o.Exe, Output: o.Output}
+	d.PageList = o.Pages
+	if len(d.PageList) == 0 {
+		d.PageList = DefaultPages(o)
+	}
+	for _, p := range o.CustomPages {
+		d.Custom = append(d.Custom, customPage{Page: p})
+	}
+	return d
+}
+
+// customImageW and customImageH bound a custom page's picture, in
+// pixels at 100% scaling: the page's width, and room for text below.
+const customImageW, customImageH = 440, 120
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func abs(p string) string {
@@ -222,11 +353,33 @@ type scriptData struct {
 	Options
 	ExeName, Exe, Output, IconFile, License string
 	SizeKB                                  int64
+	// WelcomeBMP and HeaderBMP are the pictures as BMP files.
+	WelcomeBMP, HeaderBMP string
+	// PageList are the pages to show, in order; Custom the custom pages.
+	PageList []string
+	Custom   []customPage
 }
 
-// nsisTemplate is the setup script. NSIS strings are quoted with
-// double quotes; the q function escapes them.
-var nsisTemplate = template.Must(template.New("nsis").Funcs(template.FuncMap{
+// customPage is a custom page with its picture as a BMP file.
+type customPage struct {
+	Page
+	BMP                 string
+	BMPWidth, BMPHeight int
+}
+
+// CustomIndex returns the index of the custom page with id, or -1, for
+// the template.
+func (d scriptData) CustomIndex(id string) int {
+	for i := range d.Custom {
+		if d.Custom[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// templateFuncs are the setup script template's functions.
+var templateFuncs = template.FuncMap{
 	"q": func(s string) string {
 		s = strings.ReplaceAll(s, "$", "$$")
 		s = strings.ReplaceAll(s, `"`, `$\"`)
@@ -238,11 +391,28 @@ var nsisTemplate = template.Must(template.New("nsis").Funcs(template.FuncMap{
 		s = strings.ReplaceAll(s, "$", "$$")
 		return strings.ReplaceAll(s, `"`, `$\"`)
 	},
-}).Parse(`Unicode true
+	// text quotes multi-line text, its line breaks as NSIS's.
+	"text": func(s string) string {
+		s = strings.ReplaceAll(s, "$", "$$")
+		s = strings.ReplaceAll(s, `"`, `$\"`)
+		s = strings.ReplaceAll(s, "\r\n", "\n")
+		return `"` + strings.ReplaceAll(s, "\n", `$\r$\n`) + `"`
+	},
+	"inc":   func(i int) int { return i + 1 },
+	"mul18": func(i int) int { return i * 18 },
+}
+
+// nsisTemplate is the setup script. NSIS strings are quoted with
+// double quotes; the q function escapes them.
+var nsisTemplate = template.Must(template.New("nsis").Funcs(templateFuncs).Parse(nsisSource))
+
+const nsisSource = `Unicode true
 ManifestDPIAware true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 
 !define APPNAME {{q .Name}}
 !define APPID {{q .ID}}
@@ -279,21 +449,148 @@ VIAddVersionKey "LegalCopyright" {{q .Publisher}}
 !define MUI_ICON {{q .IconFile}}
 !define MUI_UNICON {{q .IconFile}}
 {{- end}}
-!define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-
-!insertmacro MUI_PAGE_WELCOME
-{{- if .License}}
-!insertmacro MUI_PAGE_LICENSE {{q .License}}
+{{- if .WelcomeBMP}}
+!define MUI_WELCOMEFINISHPAGE_BITMAP {{q .WelcomeBMP}}
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP {{q .WelcomeBMP}}
 {{- end}}
+{{- if .HeaderBMP}}
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP {{q .HeaderBMP}}
+!define MUI_HEADERIMAGE_UNBITMAP {{q .HeaderBMP}}
+{{- end}}
+!define MUI_ABORTWARNING
+
+; Whether to make the shortcuts, and the options' states: set in
+; .onInit, changed on their pages.
+Var StartMenuShortcut
+Var DesktopShortcut
+{{- range $i, $c := .Choices}}
+Var Choice{{$i}}
+Var ChoiceBox{{$i}}
+{{- end}}
+Var StartMenuBox
+Var DesktopBox
+Var PageImage
+
+{{- $d := .}}
+{{- range .PageList}}
+{{- if eq . "welcome"}}
+{{- if $d.WelcomeTitle}}
+!define MUI_WELCOMEPAGE_TITLE {{text $d.WelcomeTitle}}
+{{- end}}
+{{- if $d.WelcomeText}}
+!define MUI_WELCOMEPAGE_TEXT {{text $d.WelcomeText}}
+{{- end}}
+!insertmacro MUI_PAGE_WELCOME
+{{- else if eq . "license"}}{{if $d.License}}
+!insertmacro MUI_PAGE_LICENSE {{q $d.License}}
+{{- end}}
+{{- else if eq . "shortcuts"}}
+Page custom ShortcutsPage ShortcutsLeave
+{{- else if eq . "directory"}}
 !insertmacro MUI_PAGE_DIRECTORY
+{{- else if eq . "options"}}{{if $d.Choices}}
+Page custom OptionsPage OptionsLeave
+{{- end}}
+{{- else if eq . "install"}}
 !insertmacro MUI_PAGE_INSTFILES
+{{- else if eq . "finish"}}
+{{- if $d.RunAfterInstall}}
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
+{{- end}}
+{{- if $d.FinishTitle}}
+!define MUI_FINISHPAGE_TITLE {{text $d.FinishTitle}}
+{{- end}}
+{{- if $d.FinishText}}
+!define MUI_FINISHPAGE_TEXT {{text $d.FinishText}}
+{{- end}}
 !insertmacro MUI_PAGE_FINISH
+{{- else}}{{$i := $d.CustomIndex .}}{{if ge $i 0}}
+Page custom CustomPage{{$i}}
+{{- end}}
+{{- end}}
+{{- end}}
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+{{- range $i, $p := .Custom}}
+
+Function CustomPage{{$i}}
+	!insertmacro MUI_HEADER_TEXT {{text $p.Title}} {{text $p.Subtitle}}
+	nsDialogs::Create 1018
+	Pop $0
+	${If} $0 == error
+		Abort
+	${EndIf}
+{{- if $p.BMP}}
+	InitPluginsDir
+	File "/oname=$PLUGINSDIR\page{{$i}}.bmp" {{q $p.BMP}}
+	${NSD_CreateBitmap} 0 0 {{$p.BMPWidth}}px {{$p.BMPHeight}}px ""
+	Pop $1
+	${NSD_SetImage} $1 "$PLUGINSDIR\page{{$i}}.bmp" $PageImage
+	${NSD_CreateLabel} 0 {{inc $p.BMPHeight}}px 100% -{{inc $p.BMPHeight}}px {{text $p.Text}}
+{{- else}}
+	${NSD_CreateLabel} 0 0 100% 100% {{text $p.Text}}
+{{- end}}
+	Pop $1
+	nsDialogs::Show
+{{- if $p.BMP}}
+	${NSD_FreeImage} $PageImage
+{{- end}}
+FunctionEnd
+{{- end}}
+
+Function ShortcutsPage
+	!insertmacro MUI_HEADER_TEXT "Shortcuts" "Choose where to find ${APPNAME}."
+	nsDialogs::Create 1018
+	Pop $0
+	${If} $0 == error
+		Abort
+	${EndIf}
+	${NSD_CreateCheckbox} 0 0 100% 12u "Add a shortcut to the Start menu"
+	Pop $StartMenuBox
+	${NSD_SetState} $StartMenuBox $StartMenuShortcut
+	${NSD_CreateCheckbox} 0 18u 100% 12u "Add a shortcut to the desktop"
+	Pop $DesktopBox
+	${NSD_SetState} $DesktopBox $DesktopShortcut
+	nsDialogs::Show
+FunctionEnd
+
+Function ShortcutsLeave
+	${NSD_GetState} $StartMenuBox $StartMenuShortcut
+	${NSD_GetState} $DesktopBox $DesktopShortcut
+FunctionEnd
+{{- if .Choices}}
+
+Function OptionsPage
+	!insertmacro MUI_HEADER_TEXT "Options" "Choose how ${APPNAME} is set up."
+	nsDialogs::Create 1018
+	Pop $0
+	${If} $0 == error
+		Abort
+	${EndIf}
+{{- range $i, $c := .Choices}}
+	${NSD_CreateCheckbox} 0 {{mul18 $i}}u 100% 12u {{q $c.Label}}
+	Pop $ChoiceBox{{$i}}
+	${NSD_SetState} $ChoiceBox{{$i}} $Choice{{$i}}
+{{- end}}
+	nsDialogs::Show
+FunctionEnd
+
+Function OptionsLeave
+{{- range $i, $c := .Choices}}
+	${NSD_GetState} $ChoiceBox{{$i}} $Choice{{$i}}
+{{- end}}
+FunctionEnd
+{{- end}}
 
 Function .onInit
+	StrCpy $StartMenuShortcut {{if .StartMenu}}${BST_CHECKED}{{else}}${BST_UNCHECKED}{{end}}
+	StrCpy $DesktopShortcut {{if .DesktopShortcut}}${BST_CHECKED}{{else}}${BST_UNCHECKED}{{end}}
+{{- range $i, $c := .Choices}}
+	StrCpy $Choice{{$i}} {{if $c.Default}}${BST_CHECKED}{{else}}${BST_UNCHECKED}{{end}}
+{{- end}}
 {{- if .PerMachine}}
 	${If} ${RunningX64}
 		SetRegView 64
@@ -325,9 +622,26 @@ Section "Install"
 	File {{q .Icon}}
 {{- end}}{{end}}
 	WriteUninstaller "$INSTDIR\Uninstall.exe"
-	CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}"
-{{- if .DesktopShortcut}}
-	CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}"
+	${If} $StartMenuShortcut == ${BST_CHECKED}
+		CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}"
+	${EndIf}
+	${If} $DesktopShortcut == ${BST_CHECKED}
+		CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}"
+	${EndIf}
+{{- if .Choices}}
+	; The options' states, for the app to read.
+	FileOpen $9 "$INSTDIR\installer-options.json" w
+	FileWrite $9 "{"
+{{- range $i, $c := .Choices}}
+	FileWrite $9 '{{if $i}},{{end}}"{{$c.ID}}":'
+	${If} $Choice{{$i}} == ${BST_CHECKED}
+		FileWrite $9 "true"
+	${Else}
+		FileWrite $9 "false"
+	${EndIf}
+{{- end}}
+	FileWrite $9 "}"
+	FileClose $9
 {{- end}}
 	WriteRegStr ${REGROOT} "${UNINST_KEY}" "DisplayName" "${APPNAME}"
 	WriteRegStr ${REGROOT} "${UNINST_KEY}" "DisplayVersion" "{{.Version}}"
@@ -393,6 +707,7 @@ Section "Uninstall"
 	Delete "$INSTDIR\{{base .}}"
 {{- end}}
 	Delete "$INSTDIR\Uninstall.exe"
+	Delete "$INSTDIR\installer-options.json"
 {{- range .FileTypes}}
 	DeleteRegKey ${REGROOT} {{q (printf "Software\\Classes\\%s" .ProgID)}}
 {{- $id := .ProgID}}
@@ -417,4 +732,4 @@ Section "Uninstall"
 {{- end}}
 {{- end}}
 SectionEnd
-`))
+`

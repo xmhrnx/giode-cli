@@ -465,7 +465,19 @@ func buildWindowsInstaller(c *config.Config, o buildOpts) (string, error) {
 		Exe: exe, Icon: c.Path(c.App.Icon), License: c.Path(inst.License),
 		PerMachine: inst.PerMachine, DesktopShortcut: inst.DesktopShortcut,
 		Firewall: inst.Firewall, FirewallPublic: inst.FirewallPublic,
+		StartMenu: config.On(inst.StartMenu, true), ChooseShortcuts: inst.ChooseShortcuts,
+		RunAfterInstall: config.On(inst.RunAfterInstall, true), Pages: inst.Pages,
+		InstallerIcon: c.Path(inst.Icon), WelcomeImage: c.Path(inst.WelcomeImage), HeaderImage: c.Path(inst.HeaderImage),
+		WelcomeTitle: inst.WelcomeTitle, WelcomeText: inst.WelcomeText,
+		FinishTitle: inst.FinishTitle, FinishText: inst.FinishText,
+		Script: c.Path(inst.Script),
 		Output: out, Verbose: verbose,
+	}
+	for _, p := range inst.CustomPages {
+		opts.CustomPages = append(opts.CustomPages, installer.Page{ID: p.ID, Title: p.Title, Subtitle: p.Subtitle, Text: p.Text, Image: c.Path(p.Image)})
+	}
+	for _, ch := range inst.Options {
+		opts.Choices = append(opts.Choices, installer.Choice{ID: ch.ID, Label: ch.Label, Default: ch.Default})
 	}
 	if opts.Files, err = windowsDLLs(c, exe); err != nil {
 		return "", err
