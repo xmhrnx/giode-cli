@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -144,12 +145,7 @@ func (c *collector) visit(file string, main bool) error {
 }
 
 func contains(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, v)
 }
 
 // imports returns the libraries file imports and, for Mach-O, its run
@@ -177,7 +173,7 @@ func (c *collector) imports(file string) ([]string, []string, error) {
 		for _, tag := range []elf.DynTag{elf.DT_RUNPATH, elf.DT_RPATH} {
 			if vs, err := f.DynString(tag); err == nil {
 				for _, v := range vs {
-					for _, p := range strings.Split(v, ":") {
+					for p := range strings.SplitSeq(v, ":") {
 						rpaths = append(rpaths, strings.ReplaceAll(p, "$ORIGIN", filepath.Dir(file)))
 					}
 				}
@@ -332,7 +328,7 @@ func (c *collector) system(ref, name string) bool {
 var windowsSystem = map[string]bool{}
 
 func init() {
-	for _, n := range strings.Fields(`advapi32 bcrypt cfgmgr32 comctl32 comdlg32 crypt32 d2d1 d3d9 d3d11
+	for n := range strings.FieldsSeq(`advapi32 bcrypt cfgmgr32 comctl32 comdlg32 crypt32 d2d1 d3d9 d3d11
 		d3d12 d3dcompiler_47 dbghelp dcomp dnsapi dsound dwmapi dwrite dxgi dxva2 gdi32 gdiplus hid imm32
 		iphlpapi kernel32 kernelbase mf mfplat mfreadwrite mfuuid mmdevapi msimg32 msvcrt mswsock ncrypt
 		netapi32 normaliz ntdll ole32 oleaut32 opengl32 powrprof propsys psapi rpcrt4 secur32 setupapi

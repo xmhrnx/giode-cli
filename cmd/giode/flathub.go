@@ -355,14 +355,12 @@ func goModuleSources(modDir string, skipGio bool) ([]flatpakSource, error) {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
 	for i, e := range entries {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			rel := escapeModule(e.mod) + "/@v/" + escapeModule(e.ver) + e.ext
 			sums[i], errs[i] = moduleFileSHA(filepath.Join(cache, "cache", "download", filepath.FromSlash(rel)), goProxy+"/"+rel)
-		}()
+		})
 	}
 	wg.Wait()
 	var out []flatpakSource

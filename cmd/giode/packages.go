@@ -312,7 +312,7 @@ func installerIdentity() (string, error) {
 // findInstallerIdentity picks the installer identity from security
 // find-identity's output.
 func findInstallerIdentity(list string) string {
-	for _, line := range strings.Split(list, "\n") {
+	for line := range strings.SplitSeq(list, "\n") {
 		i, j := strings.Index(line, `"`), strings.LastIndex(line, `"`)
 		if i < 0 || j <= i {
 			continue

@@ -111,7 +111,7 @@ func keystoreFingerprint(c *config.Config) (string, error) {
 	}
 	out, err := exec.Command(keytool, "-list", "-v", "-keystore", c.Path(c.Android.Keystore), "-storepass", pass).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("keytool: %v: %s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("keytool: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	m := sha256Line.FindSubmatch(out)
 	if m == nil {

@@ -121,3 +121,33 @@ func TestUnzipApp(t *testing.T) {
 		t.Error("extracted a path outside the folder")
 	}
 }
+
+func TestUnzipAppLinks(t *testing.T) {
+	outside := t.TempDir()
+	for _, link := range []string{"../../../" + filepath.Base(outside), outside} {
+		dir := t.TempDir()
+		ipa := filepath.Join(dir, "Notes.ipa")
+		f, err := os.Create(ipa)
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := zip.NewWriter(f)
+		h := &zip.FileHeader{Name: "Payload/Notes.app/x"}
+		h.SetMode(os.ModeSymlink | 0o777)
+		w, _ := z.CreateHeader(h)
+		w.Write([]byte(link))
+		w, _ = z.Create("Payload/Notes.app/x/evil")
+		w.Write([]byte("pwned"))
+		z.Close()
+		f.Close()
+		// out sits beside outside, so the relative link reaches it.
+		out := filepath.Join(filepath.Dir(outside), "x"+filepath.Base(outside))
+		if _, err := unzipApp(ipa, out); err == nil {
+			t.Errorf("a link to %q was extracted", link)
+		}
+		os.RemoveAll(out)
+		if _, err := os.Stat(filepath.Join(outside, "evil")); err == nil {
+			t.Fatalf("a file was written through a link to %q", link)
+		}
+	}
+}

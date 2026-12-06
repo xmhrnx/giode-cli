@@ -31,7 +31,7 @@ func TestSetupUIBuilds(t *testing.T) {
 	}
 	gomod, _ := os.ReadFile(filepath.Join(src, "go.mod"))
 	goLine := "go 1.24"
-	for _, l := range strings.Split(string(gomod), "\n") {
+	for l := range strings.SplitSeq(string(gomod), "\n") {
 		if strings.HasPrefix(l, "go ") {
 			goLine = l
 		}

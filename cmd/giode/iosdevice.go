@@ -360,8 +360,16 @@ func unzipApp(ipa, dir string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			target, _ := io.ReadAll(rc)
+			target, err := io.ReadAll(io.LimitReader(rc, 4096))
 			rc.Close()
+			if err != nil {
+				return "", err
+			}
+			// Links stay inside the app: one leading out would let a
+			// later entry write anywhere through it.
+			if !linkInside(dir, dst, string(target)) {
+				return "", fmt.Errorf("%s: link %q points outside the app", ipa, f.Name)
+			}
 			if err := os.Symlink(string(target), dst); err != nil {
 				return "", err
 			}
@@ -387,6 +395,16 @@ func unzipApp(ipa, dir string) (string, error) {
 		return "", fmt.Errorf("%s holds no app", ipa)
 	}
 	return app, nil
+}
+
+// linkInside reports whether a symlink at p with target link stays
+// within dir.
+func linkInside(dir, p, link string) bool {
+	if link == "" || filepath.IsAbs(link) {
+		return false
+	}
+	rel, err := filepath.Rel(dir, filepath.Join(filepath.Dir(p), link))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // runIOSDevice builds the app for a connected iPhone or iPad, installs

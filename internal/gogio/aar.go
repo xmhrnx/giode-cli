@@ -74,7 +74,7 @@ func readDeps(dir string) ([]string, error) {
 		return nil, err
 	}
 	var deps []string
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
 			deps = append(deps, l)
 		}
@@ -338,7 +338,7 @@ func parseXML(b []byte) (*xmlNode, error) {
 	var root *xmlNode
 	for {
 		tok, err := d.Token()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

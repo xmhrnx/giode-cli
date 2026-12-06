@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/xmhrnx/giode-cli/internal/config"
@@ -71,10 +72,8 @@ func prepareGio(c *config.Config, target string) (gioBuild, error) {
 // addTag adds a build tag to a comma or space separated list.
 func addTag(tags, tag string) string {
 	fields := strings.FieldsFunc(tags, func(r rune) bool { return r == ',' || r == ' ' })
-	for _, t := range fields {
-		if t == tag {
-			return strings.Join(fields, ",")
-		}
+	if slices.Contains(fields, tag) {
+		return strings.Join(fields, ",")
 	}
 	return strings.Join(append(fields, tag), ",")
 }

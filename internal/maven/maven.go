@@ -12,6 +12,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -183,12 +184,8 @@ func (r *Resolver) pom(c Coord) (*pom, error) {
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range parent.props {
-			p.props[k] = v
-		}
-		for k, v := range parent.managed {
-			p.managed[k] = v
-		}
+		maps.Copy(p.props, parent.props)
+		maps.Copy(p.managed, parent.managed)
 		if p.GroupID == "" {
 			p.GroupID = parent.GroupID
 		}
@@ -280,7 +277,7 @@ func (r *Resolver) fetch(c Coord, ext string) (string, error) {
 		}
 		return local, os.Rename(tmp, local)
 	}
-	return "", fmt.Errorf("maven: can't download %s %s: %v", c, ext, lastErr)
+	return "", fmt.Errorf("maven: can't download %s %s: %w", c, ext, lastErr)
 }
 
 // compareVersions compares dotted versions numerically, then

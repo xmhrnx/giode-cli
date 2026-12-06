@@ -73,7 +73,7 @@ func AppImage(a App, work, out string, verbose bool) error {
 		return cmd.Run()
 	}
 	if b, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("appimagetool: %v\n%s", err, b)
+		return fmt.Errorf("appimagetool: %w\n%s", err, b)
 	}
 	return nil
 }
@@ -172,7 +172,7 @@ func Flatpak(a App, dir, out string, verbose bool) (bool, error) {
 			return cmd.Run()
 		}
 		if b, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("%s: %v\n%s", name, err, b)
+			return fmt.Errorf("%s: %w\n%s", name, err, b)
 		}
 		return nil
 	}

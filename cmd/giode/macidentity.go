@@ -25,7 +25,7 @@ func developerIDIdentity() string {
 // security find-identity's listing, or "" for none or several.
 func parseDeveloperID(listing string) string {
 	var found string
-	for _, line := range strings.Split(listing, "\n") {
+	for line := range strings.SplitSeq(listing, "\n") {
 		i := strings.Index(line, `"Developer ID Application: `)
 		if i < 0 {
 			continue

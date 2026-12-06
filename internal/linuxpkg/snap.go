@@ -120,7 +120,7 @@ func Snap(a App, o SnapOptions, dir, out string, verbose bool) (bool, error) {
 		return true, cmd.Run()
 	}
 	if b, err := cmd.CombinedOutput(); err != nil {
-		return false, fmt.Errorf("snapcraft pack: %v\n%s", err, b)
+		return false, fmt.Errorf("snapcraft pack: %w\n%s", err, b)
 	}
 	return true, nil
 }
@@ -145,7 +145,7 @@ func SnapcraftYAML(a App, o SnapOptions, arch string, plugs []string) string {
 	fmt.Fprintf(&b, "version: %s\n", yamlString(a.Version))
 	fmt.Fprintf(&b, "summary: %s\n", yamlString(summary))
 	b.WriteString("description: |\n")
-	for _, l := range strings.Split(desc, "\n") {
+	for l := range strings.SplitSeq(desc, "\n") {
 		b.WriteString("  " + l + "\n")
 	}
 	fmt.Fprintf(&b, "grade: %s\n", o.Grade)

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -686,9 +687,7 @@ func gogioOptions(c *config.Config, target string, o buildOpts) (gogio.Options, 
 				return g, errors.New("Mac App Store builds need the store's provisioning profile: macos.store.profile (or macos.profile)")
 			}
 			g.SignKey = c.Path(profile)
-			for k, v := range c.StoreEntitlements() {
-				g.Extras.Entitlements[k] = v
-			}
+			maps.Copy(g.Extras.Entitlements, c.StoreEntitlements())
 			platform, file = "macos/appstore", binaryName(c)+".app"
 			break
 		}

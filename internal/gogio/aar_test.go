@@ -247,7 +247,7 @@ func TestExeAndroidLibs(t *testing.T) {
 		t.Errorf("d8 ran before the link made R:\n%s", l)
 	}
 	var d8 string
-	for _, line := range strings.Split(l, "\n") {
+	for line := range strings.SplitSeq(l, "\n") {
 		if strings.HasPrefix(line, "d8 ") {
 			d8 = line
 		}

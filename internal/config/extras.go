@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"html"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -146,9 +147,7 @@ func (c *Config) IOSPlist() (string, error) {
 	}
 	if len(modes) > 0 || c.App.ShareTarget {
 		raw = make(map[string]any, len(c.IOS.Plist)+3)
-		for k, v := range c.IOS.Plist {
-			raw[k] = v
-		}
+		maps.Copy(raw, c.IOS.Plist)
 	}
 	if c.App.ShareTarget {
 		// Where giode looks for what the share extension received.
@@ -199,9 +198,7 @@ func (c *Config) MacOSPlist() (string, error) {
 	raw := c.MacOS.Plist
 	if len(c.ContextActions) > 0 || len(c.FileTypes) > 0 {
 		raw = make(map[string]any, len(c.MacOS.Plist)+3)
-		for k, v := range c.MacOS.Plist {
-			raw[k] = v
-		}
+		maps.Copy(raw, c.MacOS.Plist)
 		if _, ok := raw["NSServices"]; !ok && len(c.ContextActions) > 0 {
 			raw["NSServices"] = c.macServices()
 		}
@@ -219,9 +216,7 @@ func infoPlist(usage map[string]string, raw map[string]any) (string, error) {
 	for k, v := range usage {
 		all[usageKeys[k]] = v
 	}
-	for k, v := range raw {
-		all[k] = v
-	}
+	maps.Copy(all, raw)
 	return plistXML(all)
 }
 

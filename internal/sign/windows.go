@@ -127,7 +127,7 @@ func run(cmd *exec.Cmd, secret string) error {
 		if secret != "" {
 			msg = strings.ReplaceAll(msg, secret, "***")
 		}
-		return fmt.Errorf("%s: %v\n%s", line, err, msg)
+		return fmt.Errorf("%s: %w\n%s", line, err, msg)
 	}
 	return nil
 }

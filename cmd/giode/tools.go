@@ -53,7 +53,7 @@ func cmdDevices(args []string) error {
 			fmt.Println("  ", err)
 		}
 		n := 0
-		for _, l := range strings.Split(out, "\n") {
+		for l := range strings.SplitSeq(out, "\n") {
 			if strings.Contains(l, "Booted") {
 				fmt.Println("  ", strings.TrimSpace(l))
 				n++

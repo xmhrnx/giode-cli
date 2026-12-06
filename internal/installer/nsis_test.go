@@ -151,7 +151,7 @@ func TestBuild_ContextMenuUnderWine(t *testing.T) {
 	// wait for the key to go.
 	uninst := strings.TrimSpace(run("cmd", "/c", `echo %LOCALAPPDATA%`)) + `\Programs\CtxApp\Uninstall.exe`
 	run(uninst, "/S")
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		if got := run("reg", "query", key); !strings.Contains(got, "MUIVerb") {
 			if got := run("reg", "query", clsidKey+`\LocalServer32`); strings.Contains(got, "CtxApp.exe") {
 				t.Error("COM class key left after uninstalling")
@@ -227,7 +227,7 @@ func TestBuild_FileTypesUnderWine(t *testing.T) {
 		t.Errorf("installed files:\n%s", got)
 	}
 	run(appDir+`\Uninstall.exe`, "/S")
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		if got := run("reg", "query", `HKCU\Software\Classes\com.example.ftapp.ftv`); !strings.Contains(got, "FT video") {
 			if got := run("reg", "query", `HKCU\Software\Classes\.ftv\OpenWithProgids`); strings.Contains(got, "com.example.ftapp.ftv") {
 				t.Error("OpenWithProgids entry left after uninstalling")

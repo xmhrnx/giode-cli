@@ -271,8 +271,9 @@ func runCmdRaw(cmd *exec.Cmd) ([]byte, error) {
 	if err == nil {
 		return out, nil
 	}
-	if err, ok := err.(*exec.ExitError); ok {
-		return nil, fmt.Errorf("%s failed: %s%s", line, out, err.Stderr)
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return nil, fmt.Errorf("%s failed: %s%s", line, out, ee.Stderr)
 	}
 	return nil, err
 }
@@ -360,7 +361,6 @@ func buildIcons(baseDir, icon string, variants []iconVariant) error {
 	}
 	var resizes errgroup.Group
 	for _, v := range variants {
-		v := v
 		resizes.Go(func() (err error) {
 			path := filepath.Join(baseDir, v.path)
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

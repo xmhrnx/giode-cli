@@ -168,10 +168,7 @@ func (r *Reporter) println(s string) {
 // row is "text ........ 1.2s", fitted to the terminal.
 func (r *Reporter) row(width int, text string, d time.Duration, c string) string {
 	t := duration(d)
-	pad := 46 - visibleLen(text)
-	if pad < 2 {
-		pad = 2
-	}
+	pad := max(46-visibleLen(text), 2)
 	if visibleLen(text)+pad+len(t) >= width {
 		return text
 	}
@@ -213,7 +210,7 @@ func (r *Reporter) TargetDone(out string, err error) {
 	r.mu.Unlock()
 	if err != nil {
 		r.println("  " + r.paint(red, "✗ "+res.target) + r.paint(dim, " failed after "+duration(res.took)))
-		for _, l := range strings.Split(strings.TrimSpace(err.Error()), "\n") {
+		for l := range strings.SplitSeq(strings.TrimSpace(err.Error()), "\n") {
 			r.println("    " + r.paint(red, l))
 		}
 		return
@@ -325,7 +322,7 @@ func Logf(format string, args ...any) {
 		fmt.Fprintln(os.Stderr, "  "+msg)
 		return
 	}
-	for _, l := range strings.Split(msg, "\n") {
+	for l := range strings.SplitSeq(msg, "\n") {
 		r.println("    " + r.paint(yellow, "· ") + l)
 	}
 }

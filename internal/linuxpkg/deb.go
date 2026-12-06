@@ -67,7 +67,7 @@ func Deb(a App, out string) error {
 	}
 	fmt.Fprintf(&control, "Description: %s\n", summary)
 	if a.Description != "" && a.Description != summary {
-		for _, line := range strings.Split(a.Description, "\n") {
+		for line := range strings.SplitSeq(a.Description, "\n") {
 			if strings.TrimSpace(line) == "" {
 				line = "."
 			}

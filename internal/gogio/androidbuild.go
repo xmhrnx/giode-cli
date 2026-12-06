@@ -259,7 +259,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 	}
 	javac, err := findJavaC()
 	if err != nil {
-		return fmt.Errorf("could not find javac: %v", err)
+		return fmt.Errorf("could not find javac: %w", err)
 	}
 	ndkRoot, err := findNDK(androidHome)
 	if err != nil {
@@ -272,7 +272,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 		arch := allArchs[a]
 		clang, err := latestCompiler(tcRoot, a, minSDK)
 		if err != nil {
-			return fmt.Errorf("%s. Please make sure you have NDK >= r19c installed. Use the command `sdkmanager ndk-bundle` to install it.", err)
+			return fmt.Errorf("%w. Please make sure you have NDK >= r19c installed. Use the command `sdkmanager ndk-bundle` to install it.", err)
 		}
 		if runtime.GOOS == "windows" {
 			// Because of https://github.com/android-ndk/ndk/issues/920,
@@ -285,7 +285,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 		}
 		archDir := filepath.Join(tmpDir, "jni", arch.jniArch)
 		if err := os.MkdirAll(archDir, 0o755); err != nil {
-			return fmt.Errorf("failed to create %q: %v", archDir, err)
+			return fmt.Errorf("failed to create %q: %w", archDir, err)
 		}
 		libFile := filepath.Join(archDir, "libgio.so")
 		// giode: with a symbols directory, build with symbols, keep a
@@ -614,7 +614,7 @@ func exeAndroid(tmpDir string, tools *androidTools, bi *buildInfo, extraJars, li
 		if _, err := runCmd(d8); err != nil {
 			major, minor, ok := determineJDKVersion()
 			if ok && (major != 1 || minor != 8) {
-				return fmt.Errorf("unsupported JDK version %d.%d, expected 1.8\nd8 error: %v", major, minor, err)
+				return fmt.Errorf("unsupported JDK version %d.%d, expected 1.8\nd8 error: %w", major, minor, err)
 			}
 			return err
 		}
@@ -1078,7 +1078,7 @@ func platformVersion(name string) ([]int, bool) {
 		return nil, false
 	}
 	var ver []int
-	for _, part := range strings.Split(rest, ".") {
+	for part := range strings.SplitSeq(rest, ".") {
 		end := 0
 		for end < len(part) && part[end] >= '0' && part[end] <= '9' {
 			end++

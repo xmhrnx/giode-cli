@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
@@ -53,7 +54,7 @@ func buildShareExtension(tmpDir, target, app string, bi *buildInfo, ext *ShareEx
 		}
 		slice := filepath.Join(tmpDir, "share-"+a)
 		lipo.Args = append(lipo.Args, slice)
-		args := append(cflags,
+		args := append(slices.Clip(cflags),
 			"-fobjc-arc", "-fmodules", "-fapplication-extension",
 			"-e", "_NSExtensionMain",
 			"-framework", "Foundation", "-framework", "UIKit", "-framework", "MobileCoreServices",

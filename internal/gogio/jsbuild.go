@@ -84,7 +84,7 @@ func buildJS(bi *buildInfo) error {
 		// Location of the wasm_exec.js for go<1.24
 		wasmJS = filepath.Join(goroot, "misc", "wasm", "wasm_exec.js")
 		if _, err := os.Stat(wasmJS); err != nil {
-			return fmt.Errorf("failed to find $GOROOT/misc/wasm/wasm_exec.js driver: %v", err)
+			return fmt.Errorf("failed to find $GOROOT/misc/wasm/wasm_exec.js driver: %w", err)
 		}
 	}
 	pkgs, err := packages.Load(&packages.Config{

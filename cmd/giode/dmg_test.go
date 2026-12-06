@@ -61,7 +61,7 @@ func TestRetry(t *testing.T) {
 
 	tries, cleanups = 0, 0
 	err = retry(4, 0, func() error { tries++; return busy }, func(int, error) { cleanups++ })
-	if err != busy || tries != 4 || cleanups != 3 {
+	if !errors.Is(err, busy) || tries != 4 || cleanups != 3 {
 		t.Errorf("always failing: err %v, %d tries, %d cleanups; want the last error, 4 tries, 3 cleanups", err, tries, cleanups)
 	}
 }

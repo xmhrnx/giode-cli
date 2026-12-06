@@ -66,7 +66,7 @@ func cmdDoctor(args []string) error {
 		}
 		fmt.Println()
 		if !c.ok && c.fix != "" {
-			for _, l := range strings.Split(c.fix, "\n") {
+			for l := range strings.SplitSeq(c.fix, "\n") {
 				fmt.Printf("      %s\n", l)
 			}
 		}

@@ -78,7 +78,7 @@ func cmdNew(args []string) error {
 		p.AppID = *appID
 	}
 	if *plats != "" {
-		for _, s := range strings.Split(*plats, ",") {
+		for s := range strings.SplitSeq(*plats, ",") {
 			s = canonicalPlatform(strings.TrimSpace(s))
 			if !validPlatform(s) {
 				return fmt.Errorf("unknown platform %q; platforms: windows, macos, linux, android, ios, web", s)

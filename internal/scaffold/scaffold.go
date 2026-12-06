@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 	"unicode"
@@ -130,12 +131,7 @@ func create(p Project) error {
 		}
 	}
 	has := func(id string) bool {
-		for _, p := range d.platforms {
-			if p == id {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(d.platforms, id)
 	}
 	files := map[string]string{
 		"main.go":          "templates/app/main.go.tmpl",
@@ -175,7 +171,7 @@ func writeIcon(path string) error {
 	const size = 1024
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	top, bottom := color.NRGBA{59, 130, 246, 255}, color.NRGBA{30, 64, 175, 255}
-	for y := 0; y < size; y++ {
+	for y := range size {
 		t := float64(y) / size
 		bg := color.NRGBA{
 			R: uint8(float64(top.R)*(1-t) + float64(bottom.R)*t),
@@ -183,7 +179,7 @@ func writeIcon(path string) error {
 			B: uint8(float64(top.B)*(1-t) + float64(bottom.B)*t),
 			A: 255,
 		}
-		for x := 0; x < size; x++ {
+		for x := range size {
 			// Distance from the center of a ring of radius 260 and
 			// width 90.
 			dx, dy := float64(x)-size/2, float64(y)-size/2

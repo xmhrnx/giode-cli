@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -252,12 +253,7 @@ func newCIData(c *config.Config) ciData {
 		if len(c.App.Platforms) == 0 {
 			return p != "ios"
 		}
-		for _, q := range c.App.Platforms {
-			if q == p {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(c.App.Platforms, p)
 	}
 	test := "go test ./..."
 	if c.CI.Test != nil {

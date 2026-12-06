@@ -254,7 +254,7 @@ func macBundleLibs(c *config.Config) func(app string) error {
 		tool := func(args ...string) error {
 			cmd := exec.Command("install_name_tool", args...)
 			if out, err := cmd.CombinedOutput(); err != nil {
-				return fmt.Errorf("install_name_tool %s: %v\n%s", strings.Join(args, " "), err, out)
+				return fmt.Errorf("install_name_tool %s: %w\n%s", strings.Join(args, " "), err, out)
 			}
 			return nil
 		}
@@ -270,7 +270,7 @@ func macBundleLibs(c *config.Config) func(app string) error {
 		exec.Command("install_name_tool", "-add_rpath", "@executable_path/../Frameworks", bin).Run()
 		for _, f := range append(copied, bin) {
 			if out, err := exec.Command("codesign", "--force", "--sign", "-", f).CombinedOutput(); err != nil {
-				return fmt.Errorf("codesign %s: %v\n%s", filepath.Base(f), err, out)
+				return fmt.Errorf("codesign %s: %w\n%s", filepath.Base(f), err, out)
 			}
 		}
 		return nil

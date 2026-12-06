@@ -254,7 +254,7 @@ func createStyledDMG(l dmgLayout, stage, out string) error {
 		return fmt.Errorf("hdiutil attach: %w", err)
 	}
 	var mount string
-	for _, line := range strings.Split(string(attached), "\n") {
+	for line := range strings.SplitSeq(string(attached), "\n") {
 		if m := mountPointRE.FindStringSubmatch(line); m != nil {
 			mount = strings.TrimSpace(m[1])
 		}

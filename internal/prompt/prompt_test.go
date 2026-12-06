@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -45,7 +46,7 @@ func TestCheckboxesNeedsOne(t *testing.T) {
 	if !strings.Contains(out.String(), "at least one") {
 		t.Error("no message for an empty choice")
 	}
-	if _, err := New(strings.NewReader("\x03"), out).withRaw().Checkboxes("q", items); err != ErrCanceled {
+	if _, err := New(strings.NewReader("\x03"), out).withRaw().Checkboxes("q", items); !errors.Is(err, ErrCanceled) {
 		t.Errorf("Ctrl-C: %v", err)
 	}
 }
@@ -86,7 +87,7 @@ func TestInput(t *testing.T) {
 	if err != nil || got != "com.acme.notes" || !strings.Contains(out.String(), "no spaces") {
 		t.Errorf("%q %v\n%s", got, err, out.String())
 	}
-	if _, err := term.Input("More", "", nil); err != ErrCanceled {
+	if _, err := term.Input("More", "", nil); !errors.Is(err, ErrCanceled) {
 		t.Errorf("EOF: %v", err)
 	}
 }

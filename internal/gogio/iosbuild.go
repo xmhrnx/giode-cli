@@ -59,8 +59,8 @@ func buildIOS(tmpDir, target string, bi *buildInfo) error {
 		bi.simulator = !forDevice
 		// Filter out unsupported architectures: devices are arm64
 		// (or arm); the simulator arm64 or amd64 (or 386).
-		for i := len(bi.archs) - 1; i >= 0; i-- {
-			switch bi.archs[i] {
+		for i, v := range slices.Backward(bi.archs) {
+			switch v {
 			case "arm64":
 				continue
 			case "arm":
@@ -152,7 +152,7 @@ func signApple(appID, tmpDir, embedded, app string, provisions []string, ents ma
 		}
 		exp, err := time.Parse(time.UnixDate, expUnix)
 		if err != nil {
-			return fmt.Errorf("sign: failed to parse expiration date from %q: %v", prov, err)
+			return fmt.Errorf("sign: failed to parse expiration date from %q: %w", prov, err)
 		}
 		if exp.Before(time.Now()) {
 			continue
@@ -921,7 +921,7 @@ func applyEntitlements(file string, ents map[string]any) error {
 		// with the other commands.
 		cmd := exec.Command("/usr/libexec/PlistBuddy", append(args, file)...)
 		if out, err := cmd.CombinedOutput(); err != nil && !strings.Contains(string(out), "Does Not Exist") {
-			return fmt.Errorf("entitlement %s: %v: %s", k, err, out)
+			return fmt.Errorf("entitlement %s: %w: %s", k, err, out)
 		}
 	}
 	return nil

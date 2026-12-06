@@ -98,7 +98,7 @@ func buildWindows(tmpDir string, bi *buildInfo) error {
 			WindowsVersion: sdk,
 			Name:           name,
 		}); err != nil {
-			return fmt.Errorf("can't create manifest: %v", err)
+			return fmt.Errorf("can't create manifest: %w", err)
 		}
 
 		if err := builder.embedInfo(windowsResources{
@@ -107,11 +107,11 @@ func buildWindows(tmpDir string, bi *buildInfo) error {
 			Name:         name,
 			Language:     0x0400, // Process Default Language: https://docs.microsoft.com/en-us/previous-versions/ms957130(v=msdn.10)
 		}); err != nil {
-			return fmt.Errorf("can't create info: %v", err)
+			return fmt.Errorf("can't create info: %w", err)
 		}
 
 		if err := builder.buildResource(bi, name, arch); err != nil {
-			return fmt.Errorf("can't build the resources: %v", err)
+			return fmt.Errorf("can't build the resources: %w", err)
 		}
 
 		if err := builder.buildProgram(bi, name, arch); err != nil {
@@ -163,13 +163,13 @@ func (b *windowsBuilder) embedIcon(path string) (err error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("can't read the icon located at %s: %v", path, err)
+		return fmt.Errorf("can't read the icon located at %s: %w", path, err)
 	}
 	defer iconFile.Close()
 
 	iconImage, err := png.Decode(iconFile)
 	if err != nil {
-		return fmt.Errorf("can't decode the PNG file (%s): %v", path, err)
+		return fmt.Errorf("can't decode the PNG file (%s): %w", path, err)
 	}
 
 	sizes := []int{16, 32, 48, 64, 128, 256}
@@ -184,7 +184,7 @@ func (b *windowsBuilder) embedIcon(path string) (err error) {
 		var iconBuffer bufferCoff
 
 		if err := png.Encode(&iconBuffer, resizeIcon(iconVariant{size: size, fill: false}, iconImage)); err != nil {
-			return fmt.Errorf("can't encode image: %v", err)
+			return fmt.Errorf("can't encode image: %w", err)
 		}
 
 		b.Coff.AddResource(windowsResourceIcon, uint16(size), &iconBuffer)
@@ -227,7 +227,7 @@ func (b *windowsBuilder) buildResource(buildInfo *buildInfo, name string, arch s
 			w.WriteLE(v.Interface())
 			return nil
 		}
-		vv, ok := v.Interface().(binutil.SizedReader)
+		vv, ok := reflect.TypeAssert[binutil.SizedReader](v)
 		if ok {
 			w.WriteFromSized(vv)
 			return binutil.WALK_SKIP
@@ -236,7 +236,7 @@ func (b *windowsBuilder) buildResource(buildInfo *buildInfo, name string, arch s
 	})
 
 	if w.Err != nil {
-		return fmt.Errorf("error writing output file: %s", w.Err)
+		return fmt.Errorf("error writing output file: %w", w.Err)
 	}
 
 	return nil
