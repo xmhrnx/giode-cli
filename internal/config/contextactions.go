@@ -52,7 +52,7 @@ func (c *Config) ContextActionsLdflag() string {
 		return ""
 	}
 	b, _ := json.Marshal(c.ContextActions)
-	return "-X github.com/xmhrnx/giode/app.buildContextActions=" + base64.URLEncoding.EncodeToString(b)
+	return "-X github.com/xmhrnx/giode/v2/app.buildContextActions=" + base64.URLEncoding.EncodeToString(b)
 }
 
 // ContextActionPrefix names the app's context menu entries, as the

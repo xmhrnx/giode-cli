@@ -24,6 +24,7 @@ import (
 	"github.com/xmhrnx/giode-cli/internal/progress"
 	"github.com/xmhrnx/giode-cli/internal/pwa"
 	"github.com/xmhrnx/giode-cli/internal/sign"
+	"golang.org/x/mod/modfile"
 )
 
 const buildUsage = `
@@ -957,13 +958,38 @@ func desktopLdflags(c *config.Config, target string) string {
 	return strings.Join(withLegacyGiodePath(strings.Fields(flags)), " ")
 }
 
-// giodeModule is the giode library's module path; legacyGiodeModule
-// the one it had before the GitHub account was renamed, which apps not
-// yet moved with giode upgrade still import.
-const (
-	giodeModule       = "github.com/xmhrnx/giode"
-	legacyGiodeModule = "github.com/mehran9675/giode"
-)
+// giodeModule is the giode library's module path. From v2 on, Go puts
+// the major version in the path.
+const giodeModule = "github.com/xmhrnx/giode/v2"
+
+// legacyGiodeModules are the module paths giode had before, which apps
+// not yet moved with giode upgrade still import: v0 and v1, and the
+// path before the GitHub account was renamed.
+var legacyGiodeModules = []string{"github.com/xmhrnx/giode", "github.com/mehran9675/giode"}
+
+// projectGiodeModule returns the giode module path the project in dir
+// requires, from its go.mod: giodeModule, or a legacy one for an app
+// not yet upgraded. giodeModule when go.mod names none.
+func projectGiodeModule(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return giodeModule
+	}
+	f, err := modfile.ParseLax("go.mod", b, nil)
+	if err != nil {
+		return giodeModule
+	}
+	have := map[string]bool{}
+	for _, r := range f.Require {
+		have[r.Mod.Path] = true
+	}
+	for _, p := range append([]string{giodeModule}, legacyGiodeModules...) {
+		if have[p] {
+			return p
+		}
+	}
+	return giodeModule
+}
 
 // movedGiodePackages maps giode packages whose variables the CLI sets
 // to where they were before giode grouped its packages (app was the
@@ -974,8 +1000,8 @@ var movedGiodePackages = map[string]string{
 }
 
 // withLegacyGiodePath repeats each -X setting of a giode variable under
-// the package's earlier path and the legacy module path, so apps on an
-// older giode or still importing the old module get them too: the
+// the package's earlier path and the legacy module paths, so apps on an
+// older giode or still importing an old module get them too: the
 // linker ignores -X for a package the program doesn't contain.
 func withLegacyGiodePath(fields []string) []string {
 	var moved []string
@@ -997,7 +1023,9 @@ func withLegacyGiodePath(fields []string) []string {
 		}
 		v := fields[i+1]
 		if rest, ok := strings.CutPrefix(v, giodeModule); ok && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, "/")) {
-			out = append(out, "-X", legacyGiodeModule+rest)
+			for _, legacy := range legacyGiodeModules {
+				out = append(out, "-X", legacy+rest)
+			}
 		}
 	}
 	return out
@@ -1010,13 +1038,13 @@ func withLegacyGiodePath(fields []string) []string {
 // on a giode without them link as before: -X ignores missing
 // variables.
 func versionLdflags(c *config.Config) string {
-	flags := fmt.Sprintf("-X github.com/xmhrnx/giode/app.AppVersion=%s -X github.com/xmhrnx/giode/app.AppBuild=%d", c.App.Version, c.App.Build)
+	flags := fmt.Sprintf("-X %[1]s/app.AppVersion=%[2]s -X %[1]s/app.AppBuild=%[3]d", giodeModule, c.App.Version, c.App.Build)
 	if c.App.ID != "" && !strings.ContainsAny(c.App.ID, " \t'\"") {
-		flags += " -X github.com/xmhrnx/giode/app.AppID=" + c.App.ID
+		flags += " -X " + giodeModule + "/app.AppID=" + c.App.ID
 	}
 	if c.App.Name != "" {
 		// Base64, as names have spaces that would split -ldflags.
-		flags += " -X github.com/xmhrnx/giode/app.buildAppName=" + base64.URLEncoding.EncodeToString([]byte(c.App.Name))
+		flags += " -X " + giodeModule + "/app.buildAppName=" + base64.URLEncoding.EncodeToString([]byte(c.App.Name))
 	}
 	return flags
 }

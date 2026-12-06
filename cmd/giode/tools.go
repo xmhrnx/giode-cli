@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
 
 	"github.com/xmhrnx/giode-cli/internal/installer"
@@ -149,10 +151,13 @@ Usage: giode upgrade [version]
 
 Updates the project's giode dependency to the latest release (or the
 given version) and tidies go.mod, bringing Gio along at the version giode
-needs. The project's imports are rewritten first: the old module path,
-github.com/mehran9675/giode, becomes github.com/xmhrnx/giode, and
-packages giode has moved get their new paths (elements and components
-moved under ui/, camera under media/, notification under system/, ...).
+needs. The project's imports are rewritten first: the old module paths,
+github.com/xmhrnx/giode (v0 and v1) and github.com/mehran9675/giode,
+become github.com/xmhrnx/giode/v2 - from v2 on, Go puts the major
+version in the module path - and packages giode has moved get their new
+paths (elements and components moved under ui/, camera under media/,
+notification under system/, ...). A replace of an old path with a local
+folder in go.mod moves to the new path too.
 `
 
 func cmdUpgrade(args []string) error {
@@ -167,12 +172,18 @@ func cmdUpgrade(args []string) error {
 	if len(pos) > 0 {
 		version = pos[0]
 	}
+	// The version the project had, under whichever path it required.
+	before, _ := output("go", "-C", *dir, "list", "-m", "-f", "{{.Version}}", projectGiodeModule(*dir))
 	if n, err := moveGiodeImports(*dir); err != nil {
 		return err
 	} else if n > 0 {
 		fmt.Printf("Rewrote giode imports in %d files.\n", n)
 	}
-	before, _ := output("go", "-C", *dir, "list", "-m", "-f", "{{.Version}}", "github.com/xmhrnx/giode")
+	if moved, err := moveGiodeModFile(*dir); err != nil {
+		return err
+	} else if moved {
+		fmt.Println("Moved go.mod to " + giodeModule + ".")
+	}
 	if version == "latest" {
 		version = newestGiode()
 		if semver.IsValid(before) && semver.IsValid(version) && semver.Compare(before, version) >= 0 {
@@ -180,13 +191,13 @@ func cmdUpgrade(args []string) error {
 			return nil
 		}
 	}
-	if err := run(command(nil, "go", "-C", *dir, "get", "github.com/xmhrnx/giode@"+version)); err != nil {
+	if err := run(command(nil, "go", "-C", *dir, "get", giodeModule+"@"+version)); err != nil {
 		return err
 	}
 	if err := run(command(nil, "go", "-C", *dir, "mod", "tidy")); err != nil {
 		return err
 	}
-	after, _ := output("go", "-C", *dir, "list", "-m", "-f", "{{.Version}}", "github.com/xmhrnx/giode")
+	after, _ := output("go", "-C", *dir, "list", "-m", "-f", "{{.Version}}", giodeModule)
 	if before == after {
 		fmt.Printf("giode is up to date (%s).\n", after)
 	} else {
@@ -237,15 +248,28 @@ var movedGiodePaths = map[string]string{
 	"mcp": "services/mcp",
 }
 
-// giodeImport matches an import of a giode package, under either module
-// path, in quotes.
-var giodeImport = regexp.MustCompile(`"(` + regexp.QuoteMeta(legacyGiodeModule) + `|` + regexp.QuoteMeta(giodeModule) + `)(/[^"]*)?"`)
+// giodeImport matches an import of a giode package, under any of its
+// module paths, in quotes. The current path comes first: it starts with
+// v1's, and alternatives are tried in order.
+var giodeImport = regexp.MustCompile(`"(` + strings.Join(quoteAll(append([]string{giodeModule}, legacyGiodeModules...)), "|") + `)(/[^"]*)?"`)
+
+func quoteAll(ss []string) []string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = regexp.QuoteMeta(s)
+	}
+	return out
+}
 
 // rewriteGiodeImports moves src's giode imports to the current module
 // path and the packages' current paths.
 func rewriteGiodeImports(src string) string {
 	return giodeImport.ReplaceAllStringFunc(src, func(m string) string {
-		sub := giodeImport.FindStringSubmatch(m)[2]
+		sm := giodeImport.FindStringSubmatch(m)
+		if sm[1] == giodeModule {
+			return m
+		}
+		sub := sm[2]
 		if first, rest, _ := strings.Cut(strings.TrimPrefix(sub, "/"), "/"); sub != "" {
 			if to, ok := movedGiodePaths[first]; ok {
 				sub = "/" + to
@@ -292,6 +316,67 @@ func moveGiodeImports(dir string) (int, error) {
 		return os.WriteFile(path, []byte(moved), info.Mode().Perm())
 	})
 	return n, err
+}
+
+// moveGiodeModFile moves go.mod off the legacy giode module paths, once
+// the imports are moved, and reports whether it changed it: it drops
+// their requirements, which go get would otherwise still resolve (and
+// fetch) though nothing imports them, and moves a replace with a local
+// folder (a giode checkout being worked on) to giodeModule. Replaces
+// with another module version are left alone: they name a release of
+// the old path.
+func moveGiodeModFile(dir string) (bool, error) {
+	path := filepath.Join(dir, "go.mod")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	f, err := modfile.Parse(path, b, nil)
+	if err != nil {
+		return false, err
+	}
+	// Copied out first: DropReplace clears the entries it drops.
+	var local []modfile.Replace
+	for _, r := range f.Replace {
+		if slices.Contains(legacyGiodeModules, r.Old.Path) && r.New.Version == "" {
+			local = append(local, *r)
+		}
+	}
+	var required []string
+	for _, r := range f.Require {
+		if slices.Contains(legacyGiodeModules, r.Mod.Path) {
+			required = append(required, r.Mod.Path)
+		}
+	}
+	if len(local) == 0 && len(required) == 0 {
+		return false, nil
+	}
+	for _, p := range required {
+		if err := f.DropRequire(p); err != nil {
+			return false, err
+		}
+	}
+	for _, r := range local {
+		if err := f.DropReplace(r.Old.Path, r.Old.Version); err != nil {
+			return false, err
+		}
+		if err := f.AddReplace(giodeModule, "", r.New.Path, ""); err != nil {
+			return false, err
+		}
+	}
+	f.Cleanup()
+	out, err := f.Format()
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(path, out, info.Mode().Perm())
 }
 
 const manifestUsage = `

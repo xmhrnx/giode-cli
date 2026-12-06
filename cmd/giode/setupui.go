@@ -181,7 +181,7 @@ package main
 import (
 	"embed"
 
-	"github.com/xmhrnx/giode/system/setup"
+	"` + projectGiodeModule(c.Dir) + `/system/setup"
 ` + imp + `)
 
 //go:embed payload
@@ -208,7 +208,7 @@ func modulePath(c *config.Config) string {
 // checkSetupPackage reports whether the project's giode has the
 // system/setup package the window is built with.
 func checkSetupPackage(c *config.Config) error {
-	cmd := exec.Command("go", "list", "github.com/xmhrnx/giode/system/setup")
+	cmd := exec.Command("go", "list", projectGiodeModule(c.Dir)+"/system/setup")
 	cmd.Dir = c.Dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("the setup's own window needs giode's system/setup package, in giode after its package reorganization; run giode upgrade:\n%s", strings.TrimSpace(string(out)))

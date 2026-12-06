@@ -30,16 +30,23 @@ func TestSetupUIBuilds(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644)
 	}
 	gomod, _ := os.ReadFile(filepath.Join(src, "go.mod"))
-	goLine := "go 1.24"
+	goLine, module := "go 1.24", giodeModule
 	for l := range strings.SplitSeq(string(gomod), "\n") {
 		if strings.HasPrefix(l, "go ") {
 			goLine = l
 		}
+		if m, ok := strings.CutPrefix(l, "module "); ok {
+			module = strings.TrimSpace(m)
+		}
 	}
-	write("go.mod", "module example.com/notes\n\n"+goLine+"\n\nrequire github.com/xmhrnx/giode v0.0.0\n\nreplace github.com/xmhrnx/giode => "+src+"\n")
+	version := "v0.0.0"
+	if module == giodeModule {
+		version = "v2.0.0"
+	}
+	write("go.mod", "module example.com/notes\n\n"+goLine+"\n\nrequire "+module+" "+version+"\n\nreplace "+module+" => "+src+"\n")
 	gosum, _ := os.ReadFile(filepath.Join(src, "go.sum"))
 	write("go.sum", string(gosum))
-	write("installer/ui.go", "package installer\n\nimport \"github.com/xmhrnx/giode/system/setup\"\n\nfunc Run(i *setup.Installer) error { return setup.DefaultUI(i) }\n")
+	write("installer/ui.go", "package installer\n\nimport \""+module+"/system/setup\"\n\nfunc Run(i *setup.Installer) error { return setup.DefaultUI(i) }\n")
 	f, _ := os.Create(filepath.Join(dir, "bg.png"))
 	png.Encode(f, image.NewNRGBA(image.Rect(0, 0, 64, 40)))
 	f.Close()

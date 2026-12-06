@@ -66,7 +66,7 @@ target needs.
 | `giode bump [major\|minor\|patch\|build]` | Raises `app.version` and always `app.build`. In CI, `$GIODE_VERSION` (a tag like `v1.4.2`) and `$GIODE_BUILD` override both. |
 | `giode ci` | Writes `.github/workflows/release.yml`: on a version tag (or a published release, with `ci.trigger = "release"`), runs the tests, builds packages for the platforms in `app.platforms` (iOS included), signed with the repository's secrets when present, and attaches them to the GitHub release. |
 | `giode licenses` | Writes the licenses of the app's Go modules (on any platform) and Go's to `assets/licenses.json` (or `app.licenses`, refreshed on every build) for `giode.LicensesView`. |
-| `giode upgrade [version]` | Updates the project's giode dependency and tidies `go.mod`. A project still importing `github.com/mehran9675/giode` is moved to `github.com/xmhrnx/giode`. |
+| `giode upgrade [version]` | Updates the project's giode dependency and tidies `go.mod`. A project still importing `github.com/xmhrnx/giode` (v0 and v1) or `github.com/mehran9675/giode` is moved to `github.com/xmhrnx/giode/v2`: from v2 on, Go puts the major version in the module path. |
 | `giode manifest [android\|ios\|macos]` | Prints what `giode.toml` adds to the manifest and Info.plist. |
 | `giode installer-script` | Prints the NSIS template the Windows setup program is built from, to edit and use with `windows.installer.script`. |
 | `giode clean` | Removes `dist`. |
@@ -435,7 +435,7 @@ installation that only pretends, to design it page by page.
 
 For a window of any design at all, write it yourself: set `ui_package` to a package of the
 project with `func Run(i *setup.Installer) error` (package
-`github.com/xmhrnx/giode/system/setup`). Lay out a Giode app as you like; `i.Info` has the
+`github.com/xmhrnx/giode/v2/system/setup`). Lay out a Giode app as you like; `i.Info` has the
 app's name, version, license, options and pages from giode.toml, `i.DefaultChoices()` the
 starting choices, `i.Install(choices, progress)` installs (from a goroutine, reporting
 progress from 0 to 1), and `i.Launch(dir)` starts the app. `setup.DefaultUI(i)` is the
@@ -444,7 +444,7 @@ built-in window, to start from.
 ```go
 package installer
 
-import "github.com/xmhrnx/giode/system/setup"
+import "github.com/xmhrnx/giode/v2/system/setup"
 
 func Run(i *setup.Installer) error {
 	// Your own window; or start from the built-in one:

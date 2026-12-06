@@ -67,7 +67,7 @@ func TestWorkflowSetup(t *testing.T) {
 func TestLdflagsVersion(t *testing.T) {
 	c := &config.Config{App: config.App{ID: "com.example.player", Name: "My Player", Version: "1.4.2", Build: 31, Ldflags: "-X main.version={version} -X main.build={build}"}}
 	got := desktopLdflags(c, "android")
-	for _, w := range []string{"-X main.version=1.4.2", "-X main.build=31", "-X github.com/xmhrnx/giode/app.AppVersion=1.4.2", "-X github.com/xmhrnx/giode/app.buildAppName=TXkgUGxheWVy", "-X github.com/xmhrnx/giode.AppVersion=1.4.2", "-X github.com/xmhrnx/giode.AppBuild=31", "-X github.com/xmhrnx/giode.AppID=com.example.player", "-X github.com/xmhrnx/giode.buildAppName=TXkgUGxheWVy"} {
+	for _, w := range []string{"-X main.version=1.4.2", "-X main.build=31", "-X github.com/xmhrnx/giode/v2/app.AppVersion=1.4.2", "-X github.com/xmhrnx/giode/v2/app.buildAppName=TXkgUGxheWVy", "-X github.com/xmhrnx/giode/app.AppVersion=1.4.2", "-X github.com/xmhrnx/giode.AppVersion=1.4.2", "-X github.com/xmhrnx/giode.AppBuild=31", "-X github.com/xmhrnx/giode.AppID=com.example.player", "-X github.com/xmhrnx/giode.buildAppName=TXkgUGxheWVy"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("ldflags %q lack %q", got, w)
 		}
@@ -165,7 +165,7 @@ func TestWorkflowBuildAndDispatch(t *testing.T) {
 func TestLdflagsLegacyGiodePath(t *testing.T) {
 	c := &config.Config{App: config.App{ID: "com.example.player", Version: "1.0.0", Build: 3}}
 	got := desktopLdflags(c, "linux")
-	for _, w := range []string{"-X github.com/xmhrnx/giode.AppVersion=1.0.0", "-X github.com/mehran9675/giode.AppVersion=1.0.0", "-X github.com/mehran9675/giode.AppID=com.example.player"} {
+	for _, w := range []string{"-X github.com/xmhrnx/giode/app.AppVersion=1.0.0", "-X github.com/xmhrnx/giode.AppVersion=1.0.0", "-X github.com/mehran9675/giode.AppVersion=1.0.0", "-X github.com/mehran9675/giode.AppID=com.example.player"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("ldflags %q lack %q", got, w)
 		}
@@ -178,7 +178,7 @@ func TestLdflagsLegacyGiodePath(t *testing.T) {
 
 func TestMoveGiodeImports(t *testing.T) {
 	dir := t.TempDir()
-	src := "package main\n\nimport (\n\t\"github.com/mehran9675/giode\"\n\t\"github.com/mehran9675/giode/ui/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
+	src := "package main\n\nimport (\n\t\"github.com/mehran9675/giode\"\n\t\"github.com/xmhrnx/giode/ui/styles\"\n\t\"github.com/xmhrnx/giode/camera\"\n\t\"github.com/xmhrnx/giode/v2/media/video\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644)
 	os.MkdirAll(filepath.Join(dir, "vendor"), 0o755)
 	os.WriteFile(filepath.Join(dir, "vendor", "v.go"), []byte(src), 0o644)
@@ -187,9 +187,42 @@ func TestMoveGiodeImports(t *testing.T) {
 		t.Fatalf("moved %d files, err %v; want 1", n, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "main.go"))
-	want := "package main\n\nimport (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/styles\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
+	want := "package main\n\nimport (\n\t\"github.com/xmhrnx/giode/v2\"\n\t\"github.com/xmhrnx/giode/v2/ui/styles\"\n\t\"github.com/xmhrnx/giode/v2/media/camera\"\n\t\"github.com/xmhrnx/giode/v2/media/video\"\n\t\"github.com/mehran9675/giodex\"\n)\n"
 	if string(b) != want {
 		t.Errorf("got:\n%s", b)
+	}
+	// Already on v2: nothing to do.
+	if n, err := moveGiodeImports(dir); err != nil || n != 0 {
+		t.Errorf("second pass moved %d files, err %v", n, err)
+	}
+}
+
+func TestMoveGiodeModFile(t *testing.T) {
+	dir := t.TempDir()
+	gomod := "module example.com/notes\n\ngo 1.26\n\nrequire github.com/xmhrnx/giode v0.1.40\n\nreplace github.com/xmhrnx/giode => ../giode\n\nreplace github.com/mehran9675/giode => github.com/someone/giode v0.1.0\n"
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644)
+	if got := projectGiodeModule(dir); got != "github.com/xmhrnx/giode" {
+		t.Errorf("project's giode: %s", got)
+	}
+	moved, err := moveGiodeModFile(dir)
+	if err != nil || !moved {
+		t.Fatalf("moved %v, err %v", moved, err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if !strings.Contains(string(b), "replace github.com/xmhrnx/giode/v2 => ../giode") || strings.Contains(string(b), "github.com/xmhrnx/giode =>") {
+		t.Errorf("local replace not moved:\n%s", b)
+	}
+	if strings.Contains(string(b), "github.com/xmhrnx/giode v0.1.40") {
+		t.Errorf("the legacy requirement is left:\n%s", b)
+	}
+	if !strings.Contains(string(b), "github.com/mehran9675/giode => github.com/someone/giode v0.1.0") {
+		t.Errorf("a replace with a module version was touched:\n%s", b)
+	}
+	if moved, _ := moveGiodeModFile(dir); moved {
+		t.Error("moved again")
+	}
+	if got := projectGiodeModule(t.TempDir()); got != giodeModule {
+		t.Errorf("no go.mod: %s", got)
 	}
 }
 
@@ -359,7 +392,7 @@ func TestWorkflowMAS(t *testing.T) {
 
 func TestRewriteMovedGiodeImports(t *testing.T) {
 	src := "import (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/components/titlebar\"\n\t\"github.com/mehran9675/giode/system/notification\"\n\t\"github.com/xmhrnx/giode/ui/elements\"\n\t\"github.com/xmhrnx/giode/internal/x\"\n\t\"github.com/xmhrnx/giode-cli/y\"\n)\n"
-	want := "import (\n\t\"github.com/xmhrnx/giode\"\n\t\"github.com/xmhrnx/giode/ui/components/titlebar\"\n\t\"github.com/xmhrnx/giode/system/notification\"\n\t\"github.com/xmhrnx/giode/ui/elements\"\n\t\"github.com/xmhrnx/giode/internal/x\"\n\t\"github.com/xmhrnx/giode-cli/y\"\n)\n"
+	want := "import (\n\t\"github.com/xmhrnx/giode/v2\"\n\t\"github.com/xmhrnx/giode/v2/ui/components/titlebar\"\n\t\"github.com/xmhrnx/giode/v2/system/notification\"\n\t\"github.com/xmhrnx/giode/v2/ui/elements\"\n\t\"github.com/xmhrnx/giode/v2/internal/x\"\n\t\"github.com/xmhrnx/giode-cli/y\"\n)\n"
 	if got := rewriteGiodeImports(src); got != want {
 		t.Errorf("got:\n%s", got)
 	}

@@ -107,8 +107,8 @@ func cmdNew(args []string) error {
 		if *version == "latest" {
 			*version = newestGiode()
 		}
-		fmt.Println("Fetching github.com/xmhrnx/giode@" + *version + "…")
-		if err := run(command(nil, "go", "-C", dir, "get", "github.com/xmhrnx/giode@"+*version)); err != nil {
+		fmt.Println("Fetching " + giodeModule + "@" + *version + "…")
+		if err := run(command(nil, "go", "-C", dir, "get", giodeModule+"@"+*version)); err != nil {
 			return err
 		}
 		if err := run(command(nil, "go", "-C", dir, "mod", "tidy")); err != nil {

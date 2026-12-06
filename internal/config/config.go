@@ -552,7 +552,7 @@ type WindowsInstaller struct {
 	// UIPackage is a Go package of the project, with
 	// func Run(i *setup.Installer) error, that is the setup's window
 	// instead: any design at all, written with Giode and
-	// github.com/xmhrnx/giode/system/setup.
+	// github.com/xmhrnx/giode/v2/system/setup.
 	UIPackage string `toml:"ui_package"`
 }
 
@@ -738,7 +738,7 @@ func (c *Config) UpdateLdflags() string {
 	if c.Update.FeedURL == "" || c.Update.PublicKey == "" {
 		return ""
 	}
-	const pkg = "github.com/xmhrnx/giode/system/update."
+	const pkg = "github.com/xmhrnx/giode/v2/system/update."
 	return "-X " + pkg + "defaultFeedURL=" + c.Update.FeedURL + " -X " + pkg + "defaultPublicKey=" + c.Update.PublicKey +
 		" -X " + pkg + "defaultVersion=" + c.App.Version
 }
