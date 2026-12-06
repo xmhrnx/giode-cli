@@ -16,11 +16,35 @@ import (
 
 const doctorUsage = `
 Usage: giode doctor
+       giode doctor install <target>... [-y]
 
 Checks the tools each target needs and says how to install what's
 missing: Go for every target; the Android SDK, build tools, platform,
 NDK and a JDK for Android; Xcode for iOS and macOS; the Wayland, X11
 and Vulkan development libraries for Linux.
+
+giode doctor install sets up what's missing for the targets named,
+asking before each download or install:
+
+  android   A JDK (Temurin 17, downloaded into the SDK folder, unless
+            JAVA_HOME, PATH or Android Studio has a JDK 17 or later),
+            the SDK command-line tools, platform tools, build tools,
+            platform and NDK - in ANDROID_HOME, or Android Studio's
+            default SDK folder. sdkmanager shows the SDK licenses to
+            accept.
+  linux     Gio's system libraries, with apt, dnf, pacman, zypper or
+            apk, through sudo.
+  windows   NSIS and osslsigncode, for Windows installers and signing
+            (winget, Homebrew, apt or dnf). Windows apps themselves
+            build with Go alone.
+  macos     Xcode's setup: the command-line tools, selecting Xcode and
+            accepting its license. Xcode itself comes from the App
+            Store.
+  ios       As macos, plus the iOS simulator runtime.
+  all       Every target this computer can build.
+
+  giode doctor install android
+  giode doctor install android linux -y
 `
 
 // check is one doctor finding.
@@ -33,8 +57,16 @@ type check struct {
 
 func cmdDoctor(args []string) error {
 	fs := flags("doctor", doctorUsage)
-	if _, err := parse(fs, args); err != nil {
+	yes := fs.Bool("y", false, "install without asking, accepting the Android SDK licenses (giode doctor install)")
+	pos, err := parse(fs, args)
+	if err != nil {
 		return err
+	}
+	if len(pos) > 0 {
+		if pos[0] != "install" {
+			return fmt.Errorf("unknown argument %q: giode doctor checks the tools; giode doctor install <target> sets them up", pos[0])
+		}
+		return cmdInstall(pos[1:], *yes)
 	}
 	var checks []check
 	checks = append(checks, checkGo())
@@ -74,6 +106,7 @@ func cmdDoctor(args []string) error {
 	fmt.Println()
 	if missing > 0 {
 		fmt.Printf("%d problem(s) found. Targets that don't need the missing tools still build.\n", missing)
+		fmt.Println("giode doctor install <target> sets up what a target needs: android, linux, windows, macos, ios or all.")
 	} else {
 		fmt.Println("Everything giode needs on this computer is installed.")
 	}
@@ -114,8 +147,8 @@ func goVersion(v string) (major, minor int) {
 
 func checkAndroid() []check {
 	const area = "Android (giode build android, giode run android)"
-	sdkFix := "Install Android Studio (https://developer.android.com/studio), or the command-line tools,\n" +
-		"then set ANDROID_HOME to the SDK directory."
+	sdkFix := "Run giode doctor install android, or install Android Studio (https://developer.android.com/studio)\n" +
+		"and set ANDROID_HOME to the SDK directory."
 	home := androidHome()
 	sdk := check{area: area, name: "Android SDK", ok: home != "", detail: home, fix: sdkFix}
 	if home == "" {
@@ -144,9 +177,9 @@ func checkAndroid() []check {
 	_, ptErr := os.Stat(pt)
 	return []check{
 		sdk,
-		{area: area, name: "build tools", ok: bt != "", detail: filepath.Base(bt), fix: sdkmanager + ` "build-tools;35.0.0"`},
-		{area: area, name: "platform", ok: plat != "", detail: filepath.Base(plat), fix: sdkmanager + ` "platforms;android-35"`},
-		{area: area, name: "NDK", ok: ndk != "", detail: filepath.Base(ndk), fix: sdkmanager + ` "ndk;27.2.12479018"`},
+		{area: area, name: "build tools", ok: bt != "", detail: filepath.Base(bt), fix: sdkmanager + ` "` + androidBuildTools + `"`},
+		{area: area, name: "platform", ok: plat != "", detail: filepath.Base(plat), fix: sdkmanager + ` "` + androidPlatform + `"`},
+		{area: area, name: "NDK", ok: ndk != "", detail: filepath.Base(ndk), fix: sdkmanager + ` "` + androidNDK + `"`},
 		{area: area, name: "platform tools (adb)", ok: ptErr == nil, fix: sdkmanager + ` "platform-tools"`},
 		checkBundletool(area, bt),
 		checkJDK(area),
@@ -173,7 +206,7 @@ func checkBundletool(area, buildtools string) check {
 }
 
 func checkJDK(area string) check {
-	c := check{area: area, name: "JDK (javac, keytool)", fix: "Install a JDK 17 or later (https://adoptium.net) and put it on PATH or set JAVA_HOME."}
+	c := check{area: area, name: "JDK (javac, keytool)", fix: "Run giode doctor install android, or install a JDK 17 or later (https://adoptium.net) and put it on PATH or set JAVA_HOME."}
 	javac := "javac"
 	if jh := os.Getenv("JAVA_HOME"); jh != "" {
 		javac = filepath.Join(jh, "bin", "javac"+exe())

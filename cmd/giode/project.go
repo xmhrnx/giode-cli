@@ -140,20 +140,23 @@ func androidHome() string {
 			return d
 		}
 	}
-	home, _ := os.UserHomeDir()
-	var d string
-	switch runtime.GOOS {
-	case "darwin":
-		d = filepath.Join(home, "Library", "Android", "sdk")
-	case "windows":
-		d = filepath.Join(os.Getenv("LOCALAPPDATA"), "Android", "Sdk")
-	default:
-		d = filepath.Join(home, "Android", "Sdk")
-	}
-	if _, err := os.Stat(d); err == nil {
+	if d := defaultAndroidHome(); fileExists(d) {
 		return d
 	}
 	return ""
+}
+
+// defaultAndroidHome is where Android Studio puts the SDK.
+func defaultAndroidHome() string {
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home, "Library", "Android", "sdk")
+	case "windows":
+		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Android", "Sdk")
+	default:
+		return filepath.Join(home, "Android", "Sdk")
+	}
 }
 
 // ensureAndroidHome sets ANDROID_HOME for gogio when only the default

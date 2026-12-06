@@ -12,6 +12,7 @@ giode run android          # on a connected phone: build, install, launch, follo
 giode run windows          # build the Windows app and run it (with Wine off Windows)
 giode build android windows-installer web
 giode doctor               # what's installed, and what's missing for each target
+giode doctor install android # set up what a target needs: the Android SDK, NDK and a JDK here
 ```
 
 It builds on [gogio](https://gioui.org/doc/install), Gio's packaging tool, whose code it
@@ -44,7 +45,7 @@ go install github.com/xmhrnx/giode-cli/cmd/giode@latest
 
 which puts `giode` in `$(go env GOPATH)/bin`. `giode self-update` updates a release
 install. Building apps needs Go 1.26 or later; `giode doctor` lists what else each
-target needs.
+target needs, and `giode doctor install <target>` sets it up.
 
 ## Commands
 
@@ -57,6 +58,7 @@ target needs.
 | `giode run [target]` | Builds for a target and runs it: `desktop` (default: `go build`, then the program), `linux`, `windows` (Wine off Windows), `windows-installer`, `macos`, `android` (builds the device's architecture, installs, launches, follows the log), `ios` (a connected iPhone or iPad: builds, signs with `ios.profile`, installs and launches with the app's output, through Xcode 15's `devicectl`; `-device` picks one by name or UDID), `ios-sim`, `web` (serves `dist/web`). `-mcp` starts giode's MCP server so an AI agent can drive the app. |
 | `giode devices` | Lists Android devices, booted iOS simulators, and the iPhones and iPads paired with this Mac. |
 | `giode doctor` | Checks Go, the Android SDK, build tools, platform, NDK and JDK, Xcode, and Gio's Linux libraries, with install commands for what's missing. |
+| `giode doctor install <target>...` | Sets up what's missing for `android` (a Temurin JDK when none is installed, the SDK command-line tools, platform tools, build tools, platform and NDK, in `ANDROID_HOME` or Android Studio's SDK folder, with no Android Studio needed), `linux` (Gio's libraries with apt, dnf, pacman, zypper or apk), `windows` (NSIS and osslsigncode for installers), `macos` and `ios` (Xcode's command-line tools, selection and license; the iOS simulator runtime), or `all`. It asks before each download or install; `-y` doesn't, and accepts the Android SDK licenses. |
 | `giode keystore` | Creates an Android release keystore and points `giode.toml` at it. |
 | `giode cert` | Creates a self-signed Windows code signing certificate for testing and points `giode.toml` at it. |
 | `giode sign <file>...` | Signs Windows executables and installers with the configured certificate. |
@@ -99,7 +101,8 @@ the app starts.
 | `flathub` | Linux, macOS | git and Go: a manifest building the app from its git tag, for a Flathub submission |
 | `web` | anywhere | nothing extra |
 
-`giode doctor` checks all of these.
+`giode doctor` checks all of these, and `giode doctor install <target>` installs them, except
+Xcode, which comes from the App Store, and appimagetool, flatpak-builder and snapcraft.
 
 ## giode.toml
 

@@ -6,6 +6,7 @@
 //	giode run android           # build, install and run on a device
 //	giode build android windows # packages in dist/
 //	giode doctor                # check the toolchains
+//	giode doctor install android # set up the Android SDK and a JDK
 //
 // Builds read giode.toml, the project file, for the app's name, ID,
 // version, icon and platform settings - including the Android manifest
@@ -39,7 +40,7 @@ func init() {
 		{"build", "build packages for one or more platforms", buildUsage, cmdBuild},
 		{"run", "build and run on this computer, a device, a simulator or the browser", runUsage, cmdRun},
 		{"devices", "list connected Android devices and iOS simulators", devicesUsage, cmdDevices},
-		{"doctor", "check Go, the Android SDK and NDK, Java, Xcode and system libraries", doctorUsage, cmdDoctor},
+		{"doctor", "check (or install) Go, the Android SDK and NDK, Java, Xcode and system libraries", doctorUsage, cmdDoctor},
 		{"keystore", "create an Android release keystore", keystoreUsage, cmdKeystore},
 		{"cert", "create a self-signed Windows code signing certificate for testing", certUsage, cmdCert},
 		{"sign", "sign Windows executables and installers", signUsage, cmdSign},
@@ -81,6 +82,7 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+	useFoundJDK()
 	start := time.Now()
 	if err := c.run(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
