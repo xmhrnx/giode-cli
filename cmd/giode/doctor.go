@@ -29,9 +29,10 @@ asking before each download or install:
   android   A JDK (Temurin 17, downloaded into the SDK folder, unless
             JAVA_HOME, PATH or Android Studio has a JDK 17 or later),
             the SDK command-line tools, platform tools, build tools,
-            platform and NDK - in ANDROID_HOME, or Android Studio's
-            default SDK folder. sdkmanager shows the SDK licenses to
-            accept.
+            platform and NDK, installed with the Android CLI's
+            android sdk install - in ANDROID_HOME, or Android Studio's
+            default SDK folder. An older command-line tools release
+            already there is used through sdkmanager.
   linux     Gio's system libraries, with apt, dnf, pacman, zypper or
             apk, through sudo.
   windows   NSIS and osslsigncode, for Windows installers and signing
@@ -57,7 +58,7 @@ type check struct {
 
 func cmdDoctor(args []string) error {
 	fs := flags("doctor", doctorUsage)
-	yes := fs.Bool("y", false, "install without asking, accepting the Android SDK licenses (giode doctor install)")
+	yes := fs.Bool("y", false, "install without asking (giode doctor install); an older sdkmanager's licenses are accepted too")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -163,9 +164,16 @@ func checkAndroid() []check {
 		}
 		return m[len(m)-1]
 	}
-	sdkmanager := "sdkmanager"
-	if p := latest("cmdline-tools/*/bin/sdkmanager"); p != "" {
-		sdkmanager = p
+	// The fix for each package: giode's installer, or the SDK's own
+	// tool when it's there.
+	fix := func(pkg string) string {
+		f := "giode doctor install android"
+		if p := findSDKTool(home, "android"+exe()); p != "" {
+			f += ", or: " + p + " sdk install " + pkg
+		} else if p := findSDKTool(home, "sdkmanager"+batOnWindows()); p != "" {
+			f += `, or: ` + p + ` "` + strings.ReplaceAll(pkg, "/", ";") + `"`
+		}
+		return f
 	}
 	bt := latest("build-tools/*")
 	plat := latest("platforms/android-*")
@@ -177,10 +185,10 @@ func checkAndroid() []check {
 	_, ptErr := os.Stat(pt)
 	return []check{
 		sdk,
-		{area: area, name: "build tools", ok: bt != "", detail: filepath.Base(bt), fix: sdkmanager + ` "` + androidBuildTools + `"`},
-		{area: area, name: "platform", ok: plat != "", detail: filepath.Base(plat), fix: sdkmanager + ` "` + androidPlatform + `"`},
-		{area: area, name: "NDK", ok: ndk != "", detail: filepath.Base(ndk), fix: sdkmanager + ` "` + androidNDK + `"`},
-		{area: area, name: "platform tools (adb)", ok: ptErr == nil, fix: sdkmanager + ` "platform-tools"`},
+		{area: area, name: "build tools", ok: bt != "", detail: filepath.Base(bt), fix: fix(androidBuildTools)},
+		{area: area, name: "platform", ok: plat != "", detail: filepath.Base(plat), fix: fix(androidPlatform)},
+		{area: area, name: "NDK", ok: ndk != "", detail: filepath.Base(ndk), fix: fix(androidNDK)},
+		{area: area, name: "platform tools (adb)", ok: ptErr == nil, fix: fix(androidPlatTools)},
 		checkBundletool(area, bt),
 		checkJDK(area),
 	}

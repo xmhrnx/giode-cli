@@ -17,11 +17,12 @@ import (
 )
 
 // The Android SDK packages giode doctor install sets up, and doctor's
-// fixes name.
+// fixes name, as the Android CLI (android sdk install) names them;
+// sdkmanager's names have ";" for "/".
 const (
-	androidPlatform   = "platforms;android-35"
-	androidBuildTools = "build-tools;35.0.0"
-	androidNDK        = "ndk;27.2.12479018"
+	androidPlatform   = "platforms/android-35"
+	androidBuildTools = "build-tools/35.0.0"
+	androidNDK        = "ndk/27.2.12479018"
 	androidPlatTools  = "platform-tools"
 	// jdkMajor is the JDK giode downloads when none is installed.
 	jdkMajor = 17
@@ -181,13 +182,10 @@ func (in *toolSetup) android() error {
 	if err != nil {
 		return err
 	}
-	sdkmanager := findSdkmanager(sdk)
-	if sdkmanager == "" {
-		if sdkmanager, err = in.cmdlineTools(sdk); err != nil {
-			return err
-		}
+	tool, err := in.sdkTool(sdk)
+	if err != nil {
+		return err
 	}
-	env := []string{"JAVA_HOME=" + javaHome, "PATH=" + filepath.Join(javaHome, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"), "ANDROID_HOME=" + sdk}
 	var missing []string
 	for _, p := range []struct{ glob, pkg string }{
 		{filepath.Join("platform-tools", "adb"+exe()), androidPlatTools},
@@ -209,27 +207,15 @@ func (in *toolSetup) android() error {
 			}
 			return err
 		}
-		// The licenses must be accepted before installing; -y accepts
-		// them, otherwise sdkmanager shows them.
-		var stdin io.Reader
-		if in.yes {
-			stdin = strings.NewReader(strings.Repeat("y\n", 100))
-		}
-		if err := in.run(stdin, env, sdkmanager, "--sdk_root="+sdk, "--licenses"); err != nil {
-			return err
-		}
-		// A package file rather than arguments: Windows' sdkmanager.bat
-		// would split "platforms;android-35" at the semicolon.
-		list, err := os.CreateTemp("", "giode-sdk-packages-*.txt")
-		if err != nil {
-			return err
-		}
-		defer os.Remove(list.Name())
-		fmt.Fprintln(list, strings.Join(missing, "\n"))
-		if err := list.Close(); err != nil {
-			return err
-		}
-		if err := in.run(nil, env, sdkmanager, "--sdk_root="+sdk, "--package_file="+list.Name()); err != nil {
+		if filepath.Base(tool) == "android"+exe() {
+			// The Android CLI shows the SDK's terms itself and needs
+			// no JDK: it carries its own runtime. Metrics stay off for
+			// a tool giode runs on the user's behalf.
+			args := append([]string{"--no-metrics", "--sdk=" + sdk, "sdk", "install"}, missing...)
+			if err := in.run(nil, nil, tool, args...); err != nil {
+				return err
+			}
+		} else if err := in.sdkmanager(tool, sdk, javaHome, missing); err != nil {
 			return err
 		}
 	}
@@ -270,18 +256,35 @@ func (in *toolSetup) jdk(sdk string) (string, error) {
 	return home, nil
 }
 
-// cmdlineTools downloads the SDK's command-line tools, with sdkmanager,
+// sdkTool returns the SDK's package installer: the Android CLI
+// (cmdline-tools 24 and later), else an older command-line tools'
+// sdkmanager. With neither, it downloads the latest command-line tools
 // into sdk/cmdline-tools/latest.
-func (in *toolSetup) cmdlineTools(sdk string) (string, error) {
+func (in *toolSetup) sdkTool(sdk string) (string, error) {
+	if p := findSDKTool(sdk, "android"+exe()); p != "" {
+		return p, nil
+	}
+	old := findSDKTool(sdk, "sdkmanager"+batOnWindows())
+	dir := filepath.Join(sdk, "cmdline-tools", "latest")
+	if old != "" && strings.HasPrefix(old, dir+string(filepath.Separator)) {
+		// Android Studio's "latest" is an older release: keep using
+		// it rather than replace what Studio manages.
+		return old, nil
+	}
 	a, err := toolinstall.CmdlineTools(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
+		if old != "" {
+			return old, nil
+		}
 		return "", err
 	}
-	dir := filepath.Join(sdk, "cmdline-tools", "latest")
-	if _, err := os.Stat(dir); err == nil {
-		return "", fmt.Errorf("%s has no sdkmanager: remove the folder and run giode doctor install android again", dir)
+	if fileExists(dir) {
+		if old != "" {
+			return old, nil
+		}
+		return "", fmt.Errorf("%s has neither the android command nor sdkmanager: remove the folder and run giode doctor install android again", dir)
 	}
-	fmt.Printf("  The Android SDK command-line tools (sdkmanager) aren't installed: version %s goes into %s.\n", a.Version, dir)
+	fmt.Printf("  The Android SDK command-line tools (the android command) aren't installed: version %s goes into %s.\n", a.Version, dir)
 	if ok, err := in.confirm("Download them?"); err != nil || !ok {
 		if err == nil {
 			err = errors.New("skipped")
@@ -291,11 +294,48 @@ func (in *toolSetup) cmdlineTools(sdk string) (string, error) {
 	if err := downloadAndExtract(a, dir); err != nil {
 		return "", err
 	}
-	p := findSdkmanager(sdk)
-	if p == "" {
-		return "", fmt.Errorf("the command-line tools have no sdkmanager in %s", filepath.Join(dir, "bin"))
+	if p := findSDKTool(sdk, "android"+exe()); p != "" {
+		return p, nil
 	}
-	return p, nil
+	if p := findSDKTool(sdk, "sdkmanager"+batOnWindows()); p != "" {
+		return p, nil
+	}
+	return "", fmt.Errorf("the command-line tools have no android command in %s", filepath.Join(dir, "bin"))
+}
+
+// sdkmanager installs packages with an older command-line tools'
+// sdkmanager, which needs a JDK and its licenses accepted first.
+func (in *toolSetup) sdkmanager(tool, sdk, javaHome string, pkgs []string) error {
+	env := []string{"JAVA_HOME=" + javaHome, "PATH=" + filepath.Join(javaHome, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"), "ANDROID_HOME=" + sdk}
+	// -y accepts the licenses; otherwise sdkmanager shows them.
+	var stdin io.Reader
+	if in.yes {
+		stdin = strings.NewReader(strings.Repeat("y\n", 100))
+	}
+	if err := in.run(stdin, env, tool, "--sdk_root="+sdk, "--licenses"); err != nil {
+		return err
+	}
+	// A package file rather than arguments: Windows' sdkmanager.bat
+	// would split "platforms;android-35" at the semicolon.
+	list, err := os.CreateTemp("", "giode-sdk-packages-*.txt")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(list.Name())
+	for _, p := range pkgs {
+		fmt.Fprintln(list, strings.ReplaceAll(p, "/", ";"))
+	}
+	if err := list.Close(); err != nil {
+		return err
+	}
+	return in.run(nil, env, tool, "--sdk_root="+sdk, "--package_file="+list.Name())
+}
+
+func batOnWindows() string {
+	if runtime.GOOS == "windows" {
+		return ".bat"
+	}
+	return ""
 }
 
 // downloadAndExtract unpacks an archive's single top folder into dir,
@@ -324,13 +364,9 @@ func downloadAndExtract(a toolinstall.Archive, dir string) error {
 	return nil
 }
 
-// findSdkmanager returns the SDK's sdkmanager, the latest command-line
-// tools' first.
-func findSdkmanager(sdk string) string {
-	name := "sdkmanager"
-	if runtime.GOOS == "windows" {
-		name += ".bat"
-	}
+// findSDKTool returns a command-line tools program (android,
+// sdkmanager) in the SDK, the "latest" tools' first.
+func findSDKTool(sdk, name string) string {
 	if p := filepath.Join(sdk, "cmdline-tools", "latest", "bin", name); fileExists(p) {
 		return p
 	}

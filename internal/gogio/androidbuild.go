@@ -272,7 +272,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 		arch := allArchs[a]
 		clang, err := latestCompiler(tcRoot, a, minSDK)
 		if err != nil {
-			return fmt.Errorf("%w. Please make sure you have NDK >= r19c installed. Use the command `sdkmanager ndk-bundle` to install it.", err)
+			return fmt.Errorf("%w. Please make sure you have NDK >= r19c installed. Run `giode doctor install android` to install it.", err)
 		}
 		if runtime.GOOS == "windows" {
 			// Because of https://github.com/android-ndk/ndk/issues/920,
@@ -280,7 +280,7 @@ func compileAndroid(tmpDir string, tools *androidTools, bi *buildInfo) (err erro
 			// clang++.cmd which is only available in r19c.
 			clangpp := clang + "++.cmd"
 			if _, err := os.Stat(clangpp); err != nil {
-				return fmt.Errorf("NDK version r19b detected, but >= r19c is required. Use the command `sdkmanager ndk-bundle` to install it")
+				return fmt.Errorf("NDK version r19b detected, but >= r19c is required. Run `giode doctor install android` to install it")
 			}
 		}
 		archDir := filepath.Join(tmpDir, "jni", arch.jniArch)
@@ -924,7 +924,7 @@ func findNDK(androidHome string) (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("no NDK found in $ANDROID_HOME (%s). Set $ANDROID_NDK_ROOT or use `sdkmanager ndk-bundle` to install the NDK", androidHome)
+	return "", fmt.Errorf("no NDK found in $ANDROID_HOME (%s). Set $ANDROID_NDK_ROOT or run `giode doctor install android` to install the NDK", androidHome)
 }
 
 func findKeytool() (string, error) {
@@ -1063,7 +1063,7 @@ func latestPlatform(sdk string) (string, error) {
 		bestVer, bestPlat = ver, platform
 	}
 	if bestPlat == "" {
-		return "", fmt.Errorf("no Android platform installed in %q: install one with `sdkmanager \"platforms;android-35\"` (or Android Studio's SDK Manager, SDK Platforms tab); `giode doctor` lists anything else missing", sdk)
+		return "", fmt.Errorf("no Android platform installed in %q: install one with `giode doctor install android` (or Android Studio's SDK Manager, SDK Platforms tab); `giode doctor` lists anything else missing", sdk)
 	}
 	return bestPlat, nil
 }
