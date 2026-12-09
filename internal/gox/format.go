@@ -131,17 +131,18 @@ func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement, in
 	}
 	b.WriteByte('>')
 
-	inline := el.inlineChildren()
+	preserveText := el.inlineChildren()
+	block := !preserveText && !el.singleInterpolation()
 	childIndent := indent
-	if !inline {
+	if block {
 		childIndent += "\t"
 	}
 	wroteChild := false
 	for _, child := range el.children {
-		if !inline {
-			if child.element == nil && child.kind == textPart {
-				continue
-			}
+		if !preserveText && child.element == nil && child.kind == textPart {
+			continue
+		}
+		if block {
 			b.WriteByte('\n')
 			b.WriteString(childIndent)
 		}
@@ -150,7 +151,7 @@ func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement, in
 		}
 		wroteChild = true
 	}
-	if !inline && wroteChild {
+	if block && wroteChild {
 		b.WriteByte('\n')
 		b.WriteString(indent)
 	}
@@ -174,13 +175,48 @@ func (el *formatElement) inlineChildren() bool {
 	return false
 }
 
-func (el *formatElement) multiline() bool {
+func (el *formatElement) multilineAttributes() bool {
 	for _, attr := range el.attrs {
 		if strings.ContainsRune(attr.part.code, '\n') {
 			return true
 		}
 	}
+	return false
+}
+
+// singleInterpolation allows a lone Go child to sit between the tags,
+// ignoring indentation-only spans between it and the tags.
+func (el *formatElement) singleInterpolation() bool {
+	if el.multilineAttributes() {
+		return false
+	}
+	found := false
+	for _, child := range el.children {
+		if child.element != nil {
+			return false
+		}
+		if child.kind == textPart {
+			if jsxText(child.code) != "" {
+				return false
+			}
+			continue
+		}
+		if found || strings.ContainsRune(strings.TrimSpace(child.code), '\n') || isEmptyGo(child.code) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func (el *formatElement) multiline() bool {
+	if el.multilineAttributes() {
+		return true
+	}
 	inline := el.inlineChildren()
+	if !inline && el.singleInterpolation() {
+		return false
+	}
 	for _, child := range el.children {
 		if child.element != nil && (!inline || child.element.multiline()) {
 			return true

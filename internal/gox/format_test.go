@@ -21,6 +21,25 @@ func TestFormat(t *testing.T) {
 			want: "package p\n\nfunc view(n int) any {\n\treturn <Stack style={{Gap: 8 + 2}}>\n\t\t<Text>{n + 1}</TEXT>\n\t\t<divider />\n\t</stack>\n}\n",
 		},
 		{
+			name: "inline spread is kept compact",
+			src: "package p\nfunc view() any {\n" +
+				"return <stack style={{Gap: 6, Width: \"fill\"}}>{...children}</stack>\n}\n",
+			want: "package p\n\nfunc view() any {\n" +
+				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>{...children}</stack>\n}\n",
+		},
+		{
+			name: "previously expanded spread",
+			src: "package p\nfunc view() any {\n" +
+				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>\n\t\t{...children}\n\t</stack>\n}\n",
+			want: "package p\n\nfunc view() any {\n" +
+				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>{...children}</stack>\n}\n",
+		},
+		{
+			name: "single expression retains meaningful surrounding spaces",
+			src:  "package p\nvar x=<row> {a+b} </row>",
+			want: "package p\n\nvar x = <row> {a + b} </row>\n",
+		},
+		{
 			name: "mixed content and escaped braces",
 			src:  "package p\nvar x=<text>  h{a+b} 世界 {\"{\"}  {/* hi */}🙂</text>",
 			want: "package p\n\nvar x = <text>  h{a + b} 世界 {\"{\"}  {/* hi */}🙂</text>\n",
