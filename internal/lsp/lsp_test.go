@@ -356,19 +356,20 @@ func TestServer(t *testing.T) {
 			t.Errorf("hover with a mistake in a style: %+v", h)
 		}
 	})
-	t.Run("generate on save", func(t *testing.T) {
-		set(view)
-		c.diagnostics(uri, none)
-		c.conn.notify("textDocument/didSave", didSaveParams{TextDocument: textDocumentIdentifier{URI: uri}})
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			if b, err := os.ReadFile(filepath.Join(dir, "view_gox.go")); err == nil && strings.Contains(string(b), "gox_giode.Stack") {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("view_gox.go wasn't written")
-			}
-			time.Sleep(50 * time.Millisecond)
-		}
-	})
+}
+
+func TestSaveKeepsGoInMemory(t *testing.T) {
+	dir := project(t)
+	uri := uriOf(filepath.Join(dir, "view.gox"))
+	c := newClient(t, Options{Gopls: "off"})
+	c.call("initialize", map[string]any{"rootUri": uriOf(dir), "initializationOptions": map[string]bool{"generateOnSave": true}})
+	c.conn.notify("initialized", map[string]any{})
+	c.conn.notify("textDocument/didOpen", didOpenParams{TextDocument: textDocumentItem{URI: uri, LanguageID: "gox", Version: 1, Text: view}})
+	c.diagnostics(uri, func(ds []diagnostic) bool { return len(ds) == 0 })
+	c.conn.notify("textDocument/didSave", didSaveParams{TextDocument: textDocumentIdentifier{URI: uri}})
+	// Wait for the server to process the save before inspecting the directory.
+	c.call("shutdown", nil)
+	if _, err := os.Stat(filepath.Join(dir, "view_gox.go")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected sibling after save: %v", err)
+	}
 }

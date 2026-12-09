@@ -1,30 +1,23 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/xmhrnx/giode-cli/internal/config"
 	"github.com/xmhrnx/giode-cli/internal/gox"
 )
 
 const generateUsage = `
-giode generate [dir]
+giode generate [file.gox | dir]
 
-Turns the .gox files under dir (default: the current module) into Go:
-view.gox gives view_gox.go next to it. A .gox file is Go whose
-expressions may be elements:
-
-	return <stack style={{Gap: 16}}>
-		<text style={{FontSize: 48}}>{count.Get()}</text>
-		{add}
-	</stack>
-
-giode build, run and release generate before building, so this is for
-other tools: go build, go test, gopls. Commit the generated files so the
-module builds with plain go build. A Go file whose .gox file is gone is
-removed; a file that's up to date isn't rewritten.
+Print the translated Go for one file, or check all views in a directory
+(default: the current module). Build, run and release compile views directly.
 `
 
 func cmdGenerate(args []string) error {
@@ -33,58 +26,157 @@ func cmdGenerate(args []string) error {
 	if err != nil {
 		return err
 	}
-	dir := "."
-	switch len(pos) {
-	case 0:
-		dir = moduleRoot(dir)
-	case 1:
+	dir := moduleRoot(".")
+	if len(pos) > 1 {
+		return fmt.Errorf("expected one file or directory")
+	}
+	if len(pos) == 1 {
 		dir = pos[0]
-	default:
-		return fmt.Errorf("one directory at most")
+		if filepath.Ext(dir) == gox.Ext {
+			src, err := os.ReadFile(dir)
+			if err != nil {
+				return err
+			}
+			out, err := gox.Generate(dir, src, gox.LoadSchema(filepath.Dir(dir)))
+			if err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(out)
+			return err
+		}
 	}
-	res, err := gox.GenerateDir(dir, schemaFor(dir))
-	report(res)
-	if err == nil && res.Files == 0 {
-		fmt.Println("No .gox files under " + dir + ".")
+	work, err := os.MkdirTemp("", "giode-gox-")
+	if err != nil {
+		return err
 	}
+	defer os.RemoveAll(work)
+	_, err = gox.Overlay(dir, work, schemaFor(dir))
 	return err
 }
 
-// generateViews generates the Go of the project module's .gox files
-// before a build; a project without any is left as it is.
-func generateViews(c *config.Config) error {
+// prepareViews makes one overlay available to Go subprocesses for this command.
+func prepareViews(c *config.Config) (func(), error) {
 	root := moduleRoot(c.Dir)
-	res, err := gox.GenerateDir(root, schemaFor(root))
-	report(res)
-	return err
+	work, err := os.MkdirTemp("", "giode-gox-")
+	if err != nil {
+		return nil, err
+	}
+	cleanup := func() { os.RemoveAll(work) }
+	overlay, err := gox.Overlay(root, work, schemaFor(root))
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	if overlay == "" {
+		cleanup()
+		return func() {}, nil
+	}
+	old, set := os.LookupEnv("GOFLAGS")
+	cmd := exec.Command("go", "env", "GOFLAGS")
+	cmd.Dir = root
+	effective, err := cmd.Output()
+	if err != nil {
+		cleanup()
+		return nil, fmt.Errorf("read GOFLAGS: %w", err)
+	}
+	flags := strings.TrimSpace(string(effective))
+	if err := mergeGoOverlay(c.Dir, flags, overlay); err != nil {
+		cleanup()
+		return nil, err
+	}
+	flag := "-overlay=" + overlay
+	if strings.ContainsAny(flag, " \t") {
+		quote := "'"
+		if strings.Contains(flag, quote) {
+			quote = "\""
+		}
+		if strings.Contains(flag, quote) {
+			cleanup()
+			return nil, fmt.Errorf("cannot quote overlay path %q", overlay)
+		}
+		flag = quote + flag + quote
+	}
+	if err = os.Setenv("GOFLAGS", strings.TrimSpace(flags+" "+flag)); err != nil {
+		cleanup()
+		return nil, err
+	}
+	return func() {
+		if set {
+			os.Setenv("GOFLAGS", old)
+		} else {
+			os.Unsetenv("GOFLAGS")
+		}
+		cleanup()
+	}, nil
 }
 
-// schemaFor returns the style schema of the Giode the module in dir
-// uses, looking it up only when there are .gox files.
+// GOFLAGS uses whitespace-separated flags with optional quotes around an entire
+// flag. Go honors only the last -overlay, so carry its other entries forward.
+var goFlagField = regexp.MustCompile(`'[^']*'|"[^"]*"|[^[:space:]]+`)
+
+func mergeGoOverlay(dir, flags, manifest string) error {
+	if !strings.Contains(flags, "-overlay=") {
+		return nil
+	}
+	var previous string
+	for _, word := range goFlagField.FindAllString(flags, -1) {
+		if len(word) >= 2 && (word[0] == '\'' || word[0] == '"') && word[len(word)-1] == word[0] {
+			word = word[1 : len(word)-1]
+		}
+		if path, ok := strings.CutPrefix(strings.TrimPrefix(word, "-"), "overlay="); ok {
+			previous = path
+		}
+	}
+	if previous == "" {
+		return nil
+	}
+	abs := func(path string) string {
+		if path == "" || filepath.IsAbs(path) {
+			return filepath.Clean(path)
+		}
+		return filepath.Join(dir, path)
+	}
+	type overlay struct{ Replace map[string]string }
+	read := func(path string) (overlay, error) {
+		var o overlay
+		data, err := os.ReadFile(path)
+		if err == nil {
+			err = json.Unmarshal(data, &o)
+		}
+		return o, err
+	}
+	old, err := read(abs(previous))
+	if err != nil {
+		return fmt.Errorf("read existing Go overlay: %w", err)
+	}
+	current, err := read(manifest)
+	if err != nil {
+		return err
+	}
+	for from, to := range old.Replace {
+		if from == "" {
+			return fmt.Errorf("empty filename in existing Go overlay")
+		}
+		from = abs(from)
+		if _, translated := current.Replace[from]; !translated {
+			if to != "" {
+				to = abs(to)
+			}
+			current.Replace[from] = to
+		}
+	}
+	data, err := json.Marshal(current)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(manifest, data, 0600)
+}
+
 func schemaFor(dir string) *gox.Schema {
 	if !gox.HasFiles(dir) {
 		return nil
 	}
 	return gox.LoadSchema(dir)
-}
-
-// report prints the files generate wrote and removed.
-func report(res gox.Result) {
-	for _, p := range res.Written {
-		fmt.Println("generated " + rel(p))
-	}
-	for _, p := range res.Removed {
-		fmt.Println("removed " + rel(p) + " (its .gox file is gone)")
-	}
-}
-
-func rel(p string) string {
-	if wd, err := os.Getwd(); err == nil {
-		if r, err := filepath.Rel(wd, p); err == nil {
-			return r
-		}
-	}
-	return p
 }
 
 // moduleRoot returns the directory of the go.mod at or above dir, or dir

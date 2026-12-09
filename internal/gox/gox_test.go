@@ -73,7 +73,7 @@ type el struct{}
 
 func (el) Layout() {}
 
-type Styles struct{ Gap, FontSize, Width int }
+type Styles struct{ Gap, FontSize, Width int; Display string }
 
 func Box(st Styles, children ...Element) Element   { return el{} }
 func Row(st Styles, children ...Element) Element   { return el{} }
@@ -108,7 +108,9 @@ func TestGenerateCompiles(t *testing.T) {
 	write("giode/giode.go", fakeGiode)
 	write("app/go.mod", "module app\n\ngo 1.22\n\nrequire github.com/xmhrnx/giode/v2 v2.0.0\n\nreplace github.com/xmhrnx/giode/v2 => ../giode\n")
 	write("app/main.go", "package main\n\nfunc main() { _ = view(0, nil, nil); _ = list(nil); _ = nested(true) }\n")
-	write("app/view.gox", sample)
+	write("app/view.gox", strings.NewReplacer("<stack", "<sTaCk", "</stack>", "</STACK>", "<Card", "<cArD", "</Card>", "</caRD>").Replace(sample))
+	write("app/tools/helper.gox", "package widgets\nfunc FooBar() int { return 42 }")
+	write("app/qualified.gox", "package main\n import api \"app/tools\"\nvar answer = <ApI.fOoBaR/>\nvar v = <VISIBLE if={true}><DivIDer/></visIBLE>")
 	write("app/paint.gox", `package main
 
 import "github.com/xmhrnx/giode/v2"
@@ -118,28 +120,25 @@ func paint() giode.Element {
 }
 `)
 	app := filepath.Join(root, "app")
-	res, err := GenerateDir(app, nil)
+	work := t.TempDir()
+	overlay, err := Overlay(app, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Files != 2 || len(res.Written) != 2 {
-		t.Fatalf("GenerateDir = %+v", res)
-	}
-	cmd := exec.Command("go", "vet", ".")
+	cmd := exec.Command("go", "vet", "-overlay="+overlay, ".")
 	cmd.Dir = app
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOPROXY=off")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		b, _ := os.ReadFile(filepath.Join(app, "view_gox.go"))
-		t.Fatalf("go vet: %v\n%s\n%s", err, out, b)
+		t.Fatalf("go vet: %v\n%s", err, out)
 	}
 
 	// The compiler's errors name the .gox file's lines and columns, after
 	// text and after other elements.
 	write("app/bad.gox", "package main\n\nfunc bad(n int) any {\n\treturn <stack><divider/><text>N {n.x}</text>{n.y}</stack>\n}\n")
-	if _, err := GenerateDir(app, nil); err != nil {
+	if overlay, err = Overlay(app, work, nil); err != nil {
 		t.Fatal(err)
 	}
-	cmd = exec.Command("go", "build", "-o", os.DevNull, ".")
+	cmd = exec.Command("go", "build", "-overlay="+overlay, "-o", os.DevNull, ".")
 	cmd.Dir = app
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOPROXY=off")
 	out, err := cmd.CombinedOutput()
@@ -148,8 +147,7 @@ func paint() giode.Element {
 	}
 	for _, want := range []string{"bad.gox:4:37: n.x undefined", "bad.gox:4:49: n.y undefined"} {
 		if !strings.Contains(string(out), want) {
-			b, _ := os.ReadFile(filepath.Join(app, "bad_gox.go"))
-			t.Errorf("go build's output lacks %q:\n%s\n%s", want, out, b)
+			t.Errorf("go build's output lacks %q:\n%s", want, out)
 			break
 		}
 	}
@@ -204,7 +202,7 @@ func TestGenerateErrors(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
 		{"package p\n\nvar x = <stack onClick={f}/>\n", "x.gox:3:16: unknown attribute onClick"},
 		{"package p\n\nvar x = <stack></row>\n", "x.gox:3:16: </row> closes <stack>"},
-		{"package p\n\nvar x = <span/>\n", "x.gox:3:10: unknown element <span>"},
+
 		{"package p\n\nvar x = <text><divider/></text>\n", "<text> takes text and {expressions}, not elements"},
 		{"package p\n\nvar x = <stack>\n", "<stack> isn't closed"},
 		{"package p\n\nvar x = <>hi</>\n", "fragments"},
@@ -224,7 +222,7 @@ func TestGenerateErrors(t *testing.T) {
 		t.Errorf("a Go syntax error inside an element: %v", err)
 	}
 	var e *Error
-	_, err = Generate("x.gox", []byte("package p\n\nvar x = <span/>\n"), nil)
+	_, err = Generate("x.gox", []byte("package p\n\nvar x = <image/>\n"), nil)
 	if !errors.As(err, &e) || e.Line != 3 {
 		t.Errorf("error %#v, want an *Error on line 3", err)
 	}
@@ -262,7 +260,7 @@ func TestOutputName(t *testing.T) {
 	}
 }
 
-func TestGenerateDir(t *testing.T) {
+func TestOverlayLeavesSourcesAlone(t *testing.T) {
 	dir := t.TempDir()
 	gox := filepath.Join(dir, "view.gox")
 	out := filepath.Join(dir, "view_gox.go")
@@ -275,27 +273,17 @@ func TestGenerateDir(t *testing.T) {
 		os.MkdirAll(filepath.Join(dir, d), 0o755)
 		os.WriteFile(filepath.Join(dir, d, "x.gox"), []byte("not go"), 0o644)
 	}
-	res, err := GenerateDir(dir, nil)
-	if err != nil || len(res.Written) != 1 || res.Files != 1 {
-		t.Fatalf("GenerateDir = %+v, %v", res, err)
+	if _, err := Overlay(dir, t.TempDir(), nil); err != nil {
+		t.Fatal(err)
 	}
-	// Unchanged: not rewritten.
-	if res, err := GenerateDir(dir, nil); err != nil || len(res.Written) != 0 {
-		t.Errorf("a second run = %+v, %v; want nothing written", res, err)
-	}
-	// The .gox file gone: its Go goes too.
-	os.Remove(gox)
-	if res, err := GenerateDir(dir, nil); err != nil || len(res.Removed) != 1 {
-		t.Errorf("after removing the .gox file = %+v, %v", res, err)
-	}
-	if _, err := os.Stat(out); err == nil {
-		t.Error("the stale generated file is still there")
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("unexpected sibling: %v", err)
 	}
 	// A hand-written file in the way isn't overwritten.
 	os.WriteFile(gox, []byte(src), 0o644)
 	os.WriteFile(out, []byte("package p\n"), 0o644)
-	if _, err := GenerateDir(dir, nil); err == nil {
-		t.Error("a hand-written view_gox.go was overwritten")
+	if _, err := Overlay(dir, t.TempDir(), nil); err != nil {
+		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(out); string(b) != "package p\n" {
 		t.Errorf("view_gox.go = %q", b)

@@ -16,15 +16,9 @@
 //
 // Elements take two attributes, style and props, and children: text,
 // {Go expressions} (which may hold elements in turn), {...slices} and
-// elements. Lowercase tags are Giode's elements (box, row, stack, grid,
-// text, divider, image, icon, canvas); a capitalized or qualified tag is
-// a Go function, called with props, style and the children, each only
-// when given. style={{...}} is short for style={giode.Styles{...}}.
-//
-// The generated file sits next to the .gox one (view.gox gives
-// view_gox.go, view_windows.gox view_gox_windows.go), with line
-// directives pointing back into the .gox file, so compiler errors name
-// it.
+// elements. Built-in tags and closing tags are case-insensitive. Other tags
+// call Go components with props, style and children, each only when given.
+// Build overlays keep translated Go outside the source tree.
 package gox
 
 import (
@@ -77,7 +71,7 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s:%d:%d: %s", e.File, e.Line, e.Col, e.Msg)
 }
 
-// intrinsic describes one of Giode's elements, a lowercase tag.
+// intrinsic describes one of Giode's built-in elements.
 type intrinsic struct {
 	fn    string
 	shape shape
@@ -110,14 +104,14 @@ var intrinsics = map[string]intrinsic{
 	"canvas":  {"Canvas", painted},
 }
 
-// Tag is a lowercase tag, for editors.
+// Tag describes a built-in tag for editors.
 type Tag struct {
 	Name string
 	// Doc says what the tag becomes and what it takes.
 	Doc string
 }
 
-// Tags lists the lowercase tags.
+// Tags lists the canonical spellings of the built-in tags.
 var Tags = []Tag{
 	{"box", "`giode.Box(style, children...)`: a container, laid out with flexbox (`FlexDirection`, default a row), or as a grid with `Display: \"grid\"`."},
 	{"row", "`giode.Row(style, children...)`: children side by side, wrapping onto new lines when they overflow."},
@@ -130,9 +124,6 @@ var Tags = []Tag{
 	{"canvas", "`giode.Canvas(style, draw)`: `props={draw}`, a function that paints. Takes no children."},
 	{"visible", "Shows its children only when `if={cond}` is true. Inside another element it takes any number of children, built only when shown; on its own, exactly one element."},
 }
-
-// intrinsicNames lists the lowercase tags, for error messages.
-const intrinsicNames = "box, row, stack, grid, text, icon, divider, image and canvas"
 
 // Generate turns the .gox source src, read from the file name (its base
 // name goes into the line directives), into formatted Go.
@@ -154,10 +145,14 @@ func Generate(name string, src []byte, schema *Schema) ([]byte, error) {
 // the rest of the file's Go whole, are problems: out is the Go with those
 // fields left out. err is a mistake no Go can come from, and out is nil.
 func Check(name string, src []byte, schema *Schema) ([]byte, []error, error) {
+	return check(name, src, schema, true, filepath.Base(name))
+}
+
+func check(name string, src []byte, schema *Schema, resolve bool, sourceName string) ([]byte, []error, error) {
 	if schema == nil {
 		schema = builtinSchema()
 	}
-	g := &gen{name: filepath.Base(name), path: name, src: src, schema: schema}
+	g := &gen{components: make(map[string]int), name: sourceName, path: name, src: src, schema: schema}
 	g.lines = []int{0}
 	for i, c := range src {
 		if c == '\n' {
@@ -171,8 +166,32 @@ func Check(name string, src []byte, schema *Schema) ([]byte, []error, error) {
 	if end != len(src) {
 		return nil, nil, g.errorf(end, "unexpected }")
 	}
+	b, _, err := g.format(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	if resolve && len(g.components) > 0 {
+		names, err := g.resolveComponents(b)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(names) > 0 {
+			g.names = names
+			g.problems = nil
+			body, _, err = g.goCode(0, false)
+			if err != nil {
+				return nil, nil, err
+			}
+			// The same imports and positions apply to the resolved component calls.
+			return g.format(body)
+		}
+	}
+	return b, g.problems, nil
+}
+
+func (g *gen) format(body string) ([]byte, []error, error) {
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "%s%s. DO NOT EDIT.\n\n//line %s:1\n", headerPrefix, g.name, g.name)
+	fmt.Fprintf(&out, "%s%s. DO NOT EDIT.\n\n//line %s:1\n", headerPrefix, filepath.Base(g.name), g.name)
 	out.WriteString(body)
 	if g.usedGiode || g.usedFmt || g.usedProps {
 		if err := g.addImports(&out); err != nil {
@@ -189,6 +208,8 @@ func Check(name string, src []byte, schema *Schema) ([]byte, []error, error) {
 }
 
 type gen struct {
+	components map[string]int
+	names      map[string]string
 	name, path string
 	src        []byte
 	lines      []int
@@ -221,7 +242,13 @@ func (g *gen) errorf(i int, format string, args ...any) error {
 // at returns a line directive placing what follows at offset i.
 func (g *gen) at(i int) string {
 	l, c := g.pos(i)
-	return fmt.Sprintf("/*line %s:%d:%d*/", g.name, l, c)
+	file := g.name
+	if filepath.IsAbs(file) {
+		// The preceding //line sets the source file. Repeating an absolute path
+		// at every expression can exceed the compiler’s physical column limit.
+		file = ""
+	}
+	return fmt.Sprintf("/*line %s:%d:%d*/", file, l, c)
 }
 
 var keywords = map[string]bool{
@@ -402,6 +429,9 @@ func (g *gen) parse(i int) (*node, int, error) {
 	if tag == "" {
 		return nil, 0, g.errorf(i, "expected a tag name")
 	}
+	if lower := strings.ToLower(tag); lower == "visible" || intrinsics[lower].fn != "" {
+		tag = lower
+	}
 	n.tag, i = tag, j
 	// Attributes.
 	for {
@@ -485,7 +515,7 @@ func (g *gen) parse(i int) (*node, int, error) {
 		switch c := src[i]; {
 		case c == '<' && i+1 < len(src) && src[i+1] == '/':
 			name, j := g.tagName(g.space(i + 2))
-			if name != tag {
+			if !strings.EqualFold(name, tag) {
 				return nil, 0, g.errorf(i, "</%s> closes <%s>", name, tag)
 			}
 			j = g.space(j)
@@ -656,9 +686,14 @@ func (g *gen) tagName(i int) (string, int) {
 
 // emit returns the Go code of an element.
 func (g *gen) emit(n *node) (string, error) {
-	first, _ := utf8.DecodeRuneInString(n.tag)
-	if strings.Contains(n.tag, ".") || unicode.IsUpper(first) {
+	in, ok := intrinsics[n.tag]
+	if !ok {
 		// A Go function: props, style, children.
+		if g.names == nil {
+			g.components[n.tag] = n.at + 1
+		} else if name := g.names[n.tag]; name != "" {
+			n.tag = name
+		}
 		var args []string
 		if n.props != nil {
 			args = append(args, g.expr(*n.props))
@@ -676,10 +711,6 @@ func (g *gen) emit(n *node) (string, error) {
 		}
 		args = append(args, kids...)
 		return g.at(n.at+1) + n.tag + "(" + strings.Join(args, ", ") + ")", nil
-	}
-	in, ok := intrinsics[n.tag]
-	if !ok {
-		return "", g.errorf(n.at+1, "unknown element <%s>: Giode's are %s; components start with a capital letter", n.tag, intrinsicNames)
 	}
 	g.usedGiode = true
 	fn := giodeName + "." + in.fn
@@ -896,7 +927,7 @@ func (g *gen) text(n *node) (string, error) {
 // directive matches a line directive and what formatting put between it
 // and the code it places: spaces, and a comma it moved the comment in
 // front of.
-var directive = regexp.MustCompile(`/\*line ([^:*]+):(\d+):(\d+)\*/(,? *)`)
+var directive = regexp.MustCompile(`/\*line ([^*\n]*?):(\d+):(\d+)\*/(,? *)`)
 
 // fixColumns moves each line directive's column back by what formatting
 // put after it, so the code that follows keeps its column. Only digits

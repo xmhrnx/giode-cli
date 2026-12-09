@@ -121,9 +121,11 @@ func cmdBuild(args []string) error {
 		}
 		return err
 	}
-	if err := generateViews(c); err != nil {
+	cleanupViews, err := prepareViews(c)
+	if err != nil {
 		return err
 	}
+	defer cleanupViews()
 	if len(targets) == 0 {
 		targets = []string{hostTarget()}
 	}

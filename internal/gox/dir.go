@@ -1,8 +1,10 @@
 package gox
 
 import (
-	"bytes"
+	"bufio"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,91 +50,80 @@ func OutputName(path string) string {
 	return filepath.Join(dir, strings.Join(out, "_")+".go")
 }
 
-// Result is what GenerateDir did.
-type Result struct {
-	// Written are the Go files written or rewritten; Removed those
-	// removed because their .gox file is gone. Files already up to date
-	// are in neither.
-	Written, Removed []string
-	// Files counts the .gox files found.
-	Files int
-}
-
-// GenerateDir generates the Go of every .gox file under root, with the
-// schema of Giode's styles (nil for the built-in one), skipping
-// hidden directories, vendor, testdata and node_modules. A Go file is
-// rewritten only when it changes, and one generated from a .gox file
-// that's gone is removed. The errors of all files are joined.
-func GenerateDir(root string, schema *Schema) (Result, error) {
-	var res Result
-	var errs []error
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+// Overlay translates views in root into a private build directory. Go sees the
+// replacements under their logical names, retaining package and platform rules.
+func Overlay(root, work string, schema *Schema) (string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	replace := make(map[string]string)
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		name := d.Name()
 		if d.IsDir() {
-			if path != root && skipDir(name) {
+			if path != root && skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		switch {
-		case strings.HasSuffix(name, Ext):
-			res.Files++
-			wrote, err := generateFile(path, schema)
-			if err != nil {
-				errs = append(errs, err)
-			} else if wrote {
-				res.Written = append(res.Written, OutputName(path))
-			}
-		case strings.HasSuffix(name, ".go"):
-			if src, ok := generatedFrom(path); ok {
-				if _, err := os.Stat(filepath.Join(filepath.Dir(path), src)); errors.Is(err, fs.ErrNotExist) {
-					if err := os.Remove(path); err != nil {
-						errs = append(errs, err)
-					} else {
-						res.Removed = append(res.Removed, path)
-					}
+		if strings.HasSuffix(path, ".go") && strings.Contains(d.Name(), "_gox") {
+			// Ignore obsolete sidecars from earlier CLI versions without deleting them.
+			if name, ok := generatedFrom(path); ok {
+				if _, err := os.Stat(filepath.Join(filepath.Dir(path), name)); errors.Is(err, fs.ErrNotExist) {
+					replace[path] = ""
 				}
 			}
+			return nil
 		}
+		if filepath.Ext(path) != Ext {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out, problems, err := check(path, src, schema, true, path)
+		if err == nil {
+			err = errors.Join(problems...)
+		}
+		if err != nil {
+			return err
+		}
+		virtual := OutputName(path)
+		// Pick another virtual basename if the conventional name is real Go
+		// source. Prefixing preserves the original GOOS/GOARCH and test suffixes.
+		for {
+			_, statErr := os.Lstat(virtual)
+			_, reserved := replace[virtual]
+			if !reserved && errors.Is(statErr, fs.ErrNotExist) {
+				break
+			}
+			if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+				return statErr
+			}
+			if name, ok := generatedFrom(virtual); ok && name == d.Name() {
+				break
+			}
+			virtual = filepath.Join(filepath.Dir(virtual), "giode_"+filepath.Base(virtual))
+		}
+		backing := filepath.Join(work, fmt.Sprintf("view-%d.go", len(replace)))
+		if err := os.WriteFile(backing, out, 0600); err != nil {
+			return err
+		}
+		replace[virtual] = backing
 		return nil
 	})
+	if err != nil || len(replace) == 0 {
+		return "", err
+	}
+	data, err := json.Marshal(struct{ Replace map[string]string }{replace})
 	if err != nil {
-		errs = append(errs, err)
+		return "", err
 	}
-	return res, errors.Join(errs...)
-}
-
-// generateFile writes the Go of one .gox file, reporting whether it
-// changed.
-func generateFile(path string, schema *Schema) (bool, error) {
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
-	}
-	out, err := Generate(path, src, schema)
-	if err != nil {
-		return false, err
-	}
-	return Write(path, out)
-}
-
-// Write writes out, the Go generated from the .gox file at path, next to
-// it, reporting whether the file changed. It won't overwrite a Go file
-// that wasn't generated.
-func Write(path string, out []byte) (bool, error) {
-	dst := OutputName(path)
-	if old, err := os.ReadFile(dst); err == nil {
-		if bytes.Equal(old, out) {
-			return false, nil
-		}
-		if _, ok := generatedFrom(dst); !ok {
-			return false, errors.New(dst + " exists and wasn't generated from " + filepath.Base(path) + ": rename one of them")
-		}
-	}
-	return true, os.WriteFile(dst, out, 0o644)
+	manifest := filepath.Join(work, "overlay.json")
+	return manifest, os.WriteFile(manifest, data, 0600)
 }
 
 // GeneratedFrom returns the name of the .gox file next to it that the Go
@@ -147,21 +138,27 @@ func generatedFrom(path string) (string, bool) {
 		return "", false
 	}
 	defer f.Close()
-	buf := make([]byte, 256)
-	n, _ := f.Read(buf)
-	line, _, _ := bytes.Cut(buf[:n], []byte("\n"))
-	rest, ok := bytes.CutPrefix(line, []byte(headerPrefix))
-	if !ok {
-		return "", false
+	// gofmt places build constraints before the generated header.
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" || strings.HasPrefix(line, "//go:build ") || strings.HasPrefix(line, "// +build ") {
+			continue
+		}
+		name, ok := strings.CutPrefix(line, headerPrefix)
+		if !ok {
+			return "", false
+		}
+		name, ok = strings.CutSuffix(name, ". DO NOT EDIT.")
+		if !ok || filepath.Base(name) != name || strings.ContainsAny(name, `/\`) || !strings.HasSuffix(name, Ext) {
+			return "", false
+		}
+		return name, true
 	}
-	name, ok := bytes.CutSuffix(rest, []byte(". DO NOT EDIT."))
-	if !ok || !bytes.HasSuffix(name, []byte(Ext)) || bytes.ContainsAny(name, `/\`) {
-		return "", false
-	}
-	return string(name), true
+	return "", false
 }
 
-// skipDir reports whether GenerateDir leaves a directory out.
+// skipDir reports whether to skip a directory when looking for views.
 func skipDir(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "vendor" || name == "testdata" || name == "node_modules"
 }

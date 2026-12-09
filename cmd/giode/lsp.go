@@ -7,7 +7,7 @@ import (
 )
 
 const lspUsage = `
-giode lsp [--gopls path] [--no-generate-on-save] [--log file]
+giode lsp [--gopls path] [--log file]
 
 Runs the language server for .gox files on standard input and output,
 for editor extensions. It completes and explains tags, attributes and
@@ -16,9 +16,7 @@ version, reports what giode generate would, and passes the Go in .gox
 files to gopls (found on PATH; --gopls off runs none) through the
 generated code, for Go completion, hover, go to definition and errors.
 
-Saving a .gox file without mistakes writes its _gox.go file, unless
---no-generate-on-save is given. Editors can set the same options in the
-initialize request: {"gopls": "...", "generateOnSave": false}.
+Generated Go stays in memory during editing.
 
 --log appends every message between the editor, the server and gopls to
 a file, to see what goes wrong.
@@ -27,7 +25,7 @@ a file, to see what goes wrong.
 func cmdLSP(args []string) error {
 	fs := flags("lsp", lspUsage)
 	gopls := fs.String("gopls", "", "the gopls to run (\"off\" for none)")
-	noGen := fs.Bool("no-generate-on-save", false, "don't write _gox.go files on save")
+	fs.Bool("no-generate-on-save", false, "accepted for compatibility; views are always kept in memory")
 	logFile := fs.String("log", "", "append every message to this file")
 	fs.Bool("stdio", true, "talk on standard input and output (the only way)")
 	if _, err := parse(fs, args); err != nil {
@@ -41,10 +39,6 @@ func cmdLSP(args []string) error {
 		}
 		defer f.Close()
 		opts.Log = f
-	}
-	if *noGen {
-		f := false
-		opts.GenerateOnSave = &f
 	}
 	return lsp.Serve(os.Stdin, os.Stdout, opts)
 }

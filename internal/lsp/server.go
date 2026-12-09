@@ -22,9 +22,7 @@ type Options struct {
 	// Gopls is the gopls to run for Go in .gox files: "" finds it on
 	// PATH, "off" doesn't run one.
 	Gopls string `json:"gopls"`
-	// GenerateOnSave writes view_gox.go when view.gox is saved without
-	// mistakes, so the rest of the package and other tools see it.
-	GenerateOnSave *bool `json:"generateOnSave"`
+
 	// Log, when set, gets every message to and from the editor and
 	// gopls.
 	Log io.Writer `json:"-"`
@@ -148,27 +146,12 @@ func (s *Server) notification(m *message) {
 		if err = json.Unmarshal(m.Params, &p); err == nil {
 			s.change(p)
 		}
-	case "textDocument/didSave":
-		var p didSaveParams
-		if err = json.Unmarshal(m.Params, &p); err == nil {
-			s.save(p.TextDocument.URI)
-		}
 	case "textDocument/didClose":
 		var p didCloseParams
 		if err = json.Unmarshal(m.Params, &p); err == nil {
 			s.close(p.TextDocument.URI)
 		}
-	case "workspace/didChangeConfiguration":
-		var p struct {
-			Settings struct {
-				Giode *Options `json:"giode"`
-			} `json:"settings"`
-		}
-		if json.Unmarshal(m.Params, &p) == nil && p.Settings.Giode != nil && p.Settings.Giode.GenerateOnSave != nil {
-			s.mu.Lock()
-			s.opts.GenerateOnSave = p.Settings.Giode.GenerateOnSave
-			s.mu.Unlock()
-		}
+
 	}
 	if err != nil {
 		s.log.Printf("%s: %v", m.Method, err)
@@ -196,9 +179,7 @@ func (s *Server) initialize(params json.RawMessage) (any, error) {
 		if o.Gopls != "" {
 			s.opts.Gopls = o.Gopls
 		}
-		if o.GenerateOnSave != nil {
-			s.opts.GenerateOnSave = o.GenerateOnSave
-		}
+
 	}
 	if s.opts.Gopls != "off" {
 		g, err := startGopls(s, params)
@@ -213,7 +194,6 @@ func (s *Server) initialize(params json.RawMessage) (any, error) {
 			"textDocumentSync": map[string]any{
 				"openClose": true,
 				"change":    2, // incremental
-				"save":      map[string]any{"includeText": false},
 			},
 			"completionProvider": map[string]any{
 				"triggerCharacters": []string{"<", "\"", ".", "/"},
@@ -310,25 +290,6 @@ func (s *Server) update(d *document) {
 		TextDocument:   versionedTextDocumentIdentifier{URI: genURI, Version: version},
 		ContentChanges: []contentChange{{Text: genText}},
 	})
-}
-
-func (s *Server) save(uri string) {
-	s.mu.Lock()
-	d := s.docs[uri]
-	generate := s.opts.GenerateOnSave == nil || *s.opts.GenerateOnSave
-	if d == nil || d.path == "" || d.goxDiags != nil || d.gen == nil || !generate {
-		s.mu.Unlock()
-		return
-	}
-	path, out, genURI := d.path, []byte(d.gen.s), d.genURI
-	s.mu.Unlock()
-	if _, err := gox.Write(path, out); err != nil {
-		s.editor.notify("window/showMessage", map[string]any{"type": 1, "message": "giode: " + err.Error()})
-		return
-	}
-	if s.gopls != nil {
-		s.gopls.conn.notify("textDocument/didSave", didSaveParams{TextDocument: textDocumentIdentifier{URI: genURI}})
-	}
 }
 
 func (s *Server) close(uri string) {

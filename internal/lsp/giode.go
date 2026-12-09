@@ -345,7 +345,7 @@ var attrDocs = map[string]string{
 func (s *Server) attrCompletions(d *document, tag string, start, off int) *completionList {
 	rng := lspRange{Start: d.text.position(start), End: d.text.position(off)}
 	names := []string{"style", "props"}
-	if tag == "visible" {
+	if strings.EqualFold(tag, "visible") {
 		names = []string{"if"}
 	}
 	list := &completionList{Items: []completionItem{}}
@@ -397,7 +397,7 @@ func (s *Server) hoverAt(d *document, off int) (*hover, bool) {
 	}
 	if word != "" && start > 0 && (src[start-1] == '<' || src[start-1] == '/' && start > 1 && src[start-2] == '<') {
 		for _, t := range gox.Tags {
-			if t.Name == word {
+			if strings.EqualFold(t.Name, word) {
 				return &hover{Contents: *markdown("**<" + t.Name + ">**\n\n" + t.Doc), Range: rng}, true
 			}
 		}
