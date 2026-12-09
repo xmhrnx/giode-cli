@@ -126,6 +126,9 @@ func cmdRelease(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := generateViews(c); err != nil {
+		return err
+	}
 	if c.Update.PublicKey == "" {
 		return errors.New("no update.public_key in giode.toml; run giode update-key")
 	}

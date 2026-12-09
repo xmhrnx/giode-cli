@@ -39,6 +39,7 @@ func init() {
 		{"init", "add giode.toml to an existing project", initUsage, cmdInit},
 		{"build", "build packages for one or more platforms", buildUsage, cmdBuild},
 		{"run", "build and run on this computer, a device, a simulator or the browser", runUsage, cmdRun},
+		{"generate", "turn .gox view files into Go", generateUsage, cmdGenerate},
 		{"devices", "list connected Android devices and iOS simulators", devicesUsage, cmdDevices},
 		{"doctor", "check (or install) Go, the Android SDK and NDK, Java, Xcode and system libraries", doctorUsage, cmdDoctor},
 		{"keystore", "create an Android release keystore", keystoreUsage, cmdKeystore},

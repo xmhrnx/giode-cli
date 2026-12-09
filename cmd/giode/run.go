@@ -67,6 +67,9 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := generateViews(c); err != nil {
+		return err
+	}
 	if *mcp {
 		os.Setenv("GIODE_MCP", "1")
 	}
