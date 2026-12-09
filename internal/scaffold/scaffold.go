@@ -134,6 +134,8 @@ func create(p Project) error {
 		return slices.Contains(d.platforms, id)
 	}
 	files := map[string]string{
+		"view.gox":         "templates/app/view.gox.tmpl",
+		"view_test.go":     "templates/app/view_test.go.tmpl",
 		"main.go":          "templates/app/main.go.tmpl",
 		"assets/README.md": "templates/common/assets-README.md.tmpl",
 		"giode.toml":       "templates/common/giode.toml.tmpl",

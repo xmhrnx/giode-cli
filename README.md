@@ -49,7 +49,7 @@ target needs, and `giode doctor install <target>` sets it up.
 
 ## Building GOX views
 
-Use `giode run` or `giode build` for projects with `.gox` files. The CLI translates
+Use `giode dev`, `giode build`, or `giode test` for projects with `.gox` files. The CLI translates
 `<Stack><TEXT>Hello</text></STACK>` into ordinary Giode calls in a temporary build
 directory. Keep the `.gox` source in version control. To inspect the translation, run
 `giode generate view.gox`. [GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
@@ -58,10 +58,12 @@ directory. Keep the `.gox` source in version control. To inspect the translation
 
 | Command | What it does |
 | --- | --- |
-| `giode new [dir]` | Creates a project: a counter app in `main.go`, `go.mod` with the latest giode, `giode.toml` set up for the chosen platforms, placeholder assets (`assets/icon.png`, `assets/README.md`), `.gitignore` and a README. In a terminal it asks first: a checklist of every platform (Windows, macOS, Linux, Android, iOS, Web - whether or not this computer builds them; arrow keys move, Space checks, Enter goes on), then the name, app ID, version, module path, publisher, description and website, each with a suggestion Enter takes. `-y` skips the questions; `-platforms android,ios`, `-id`, `-name` and `-version` answer them. |
+| `giode new [dir]` | Creates a project: a counter app with a GOX view in `view.gox`, startup code in `main.go` and a test, `go.mod` with the latest giode, `giode.toml` set up for the chosen platforms, placeholder assets (`assets/icon.png`, `assets/README.md`), `.gitignore` and a README. In a terminal it asks first: a checklist of every platform (Windows, macOS, Linux, Android, iOS, Web - whether or not this computer builds them; arrow keys move, Space checks, Enter goes on), then the name, app ID, version, module path, publisher, description and website, each with a suggestion Enter takes. `-y` skips the questions; `-platforms android,ios`, `-id`, `-name` and `-version` answer them. |
 | `giode build` (no target) | Builds for this computer's platform: `macos`, `windows` or `linux`, the same as `giode build desktop`. |
 | `giode init` | Adds `giode.toml` to an existing Go module. |
 | `giode build <target>...` | Builds into `dist/<platform>`. Targets: `android` (APK), `aab` (Play bundle), `ios` (IPA), `ios-sim`, `macos` (universal), `dmg`, `mas` (Mac App Store package), `windows`, `windows-installer` (setup program), `msix`, `winget`, `linux`, `deb`, `rpm`, `appimage`, `flatpak`, `snap`, `flathub` (a Flathub submission built from source), `web`, `desktop` (this computer) and `all` (every target this computer has the tools and settings for, within `app.platforms`; it lists what it skips and why). `-release` signs with your certificates. Each step shows live as it runs, with a summary at the end. |
+| `giode dev [-C directory]` | Watches the desktop project and opens Elements and Profiler in a separate window. |
+| `giode test [-C directory] [Go test flags and packages]` | Runs Go tests with GOX translated through a temporary overlay. |
 | `giode run [target]` | Builds for a target and runs it: `desktop` (default: `go build`, then the program), `linux`, `windows` (Wine off Windows), `windows-installer`, `macos`, `android` (builds the device's architecture, installs, launches, follows the log), `ios` (a connected iPhone or iPad: builds, signs with `ios.profile`, installs and launches with the app's output, through Xcode 15's `devicectl`; `-device` picks one by name or UDID), `ios-sim`, `web` (serves `dist/web`). `-mcp` starts giode's MCP server so an AI agent can drive the app. |
 | `giode generate [file.gox or dir]` | Print the translated Go for a file, or validate a directory of views. Build, run and release compile views automatically. |
 | `giode lsp` | The language server for `.gox` files, which Giode's [editor extensions](https://github.com/xmhrnx/giode/blob/main/docs/editors.md) run: completion and docs for tags, attributes and `style={{...}}` values from the project's style schema, the mistakes `giode generate` would report, and Go completion, hover, definitions and errors through gopls. Views stay in memory while editing. `--gopls` names the gopls to use, or `off`; `--log file` records every message. |
@@ -489,7 +491,7 @@ actions take them.
 
 ## Flathub
 
-Flathub builds open-source apps from source, offline, on its own servers.
+Flathub builds open-source apps from source, offline, on its own servers. For a GOX project, the manifest includes the GOX translator source and its pinned dependency. The offline build compiles the translator and reads the views from the tagged app checkout.
 `giode build flathub` writes a submission into `dist/linux/flathub`:
 
 - a manifest building the app from its git tag (the tag on the checked-out commit, or
@@ -773,7 +775,7 @@ published, adding the files to it, instead of on a pushed tag:
 ```toml
 [ci]
 trigger = "release"                    # default "tag"
-test = "go vet ./... && go test ./..." # default "go test ./..."; "" runs none
+test = "giode test -race ./..."       # default "giode test ./..."; "" runs none
 build = "tag"                          # default "run": the build number is the run number
 dispatch = false                       # default true for "tag", false for "release"
 ```
@@ -835,3 +837,19 @@ Firebase reads, as Google's Gradle plugin does.
 
 Apache License 2.0; see [LICENSE](LICENSE). `internal/gogio` is derived from gioui.org's
 gogio and stays under its Unlicense/MIT terms; see [NOTICE](NOTICE).
+
+### Desktop development
+
+DevTools needs support in both the CLI and the app’s Giode dependency. To try the
+development versions, install the CLI with `go install github.com/xmhrnx/giode-cli/cmd/giode@main`
+and create the project with `giode new -giode main my-app`. In an existing module,
+use `go get github.com/xmhrnx/giode/v2@main` to update the framework.
+
+`giode dev` opens the app and a separate Giode DevTools window. Click **Pick element** in
+DevTools, then click in the app to inspect the element's bounds and styles. In **Profiler**,
+click **Record**, interact with the app, and click **Stop recording** to see frame
+build and render times. `giode run --watch` uses the same build and restart loop with
+just the app window. Failed builds leave the running app open.
+
+`giode ci` pins the CLI that generated the workflow and prints its version in CI.
+Use `giode ci --cli-version VERSION -f` to choose a release or full commit SHA.

@@ -123,7 +123,7 @@ func cmdNew(args []string) error {
 			}
 		}
 	}
-	fmt.Printf("\nNext:\n\n\tcd %s\n\tgiode run              # on this computer\n", dir)
+	fmt.Printf("\nNext:\n\n\tcd %s\n\tgiode dev              # watch on this computer\n\tgiode test ./...       # test Go and GOX\n", dir)
 	if len(p.Platforms) == 0 || contains(p.Platforms, "android") {
 		fmt.Printf("\tgiode run android      # on a connected Android device\n")
 	}

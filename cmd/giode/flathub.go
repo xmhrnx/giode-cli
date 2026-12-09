@@ -174,6 +174,22 @@ func buildFlathub(c *config.Config, o buildOpts) (string, error) {
 	if patched {
 		b.WriteString("go mod edit -replace gioui.org=$root/gio; ")
 	}
+	hasGOX, err := taggedGOX(modDir, git.Commit)
+	if err != nil {
+		return "", err
+	}
+	if hasGOX {
+		cache, err := goEnv(modDir, "GOMODCACHE")
+		if err != nil {
+			return "", err
+		}
+		compiler, err := flathubGOXSources(dir, cache)
+		if err != nil {
+			return "", err
+		}
+		sources = append(sources, compiler...)
+		b.WriteString(offlineGOXBuild)
+	}
 	fmt.Fprintf(&b, "go build -trimpath")
 	if tags != "" {
 		fmt.Fprintf(&b, " -tags %s", shellQuote(tags))

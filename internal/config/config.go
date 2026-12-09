@@ -1203,7 +1203,7 @@ type CI struct {
 	// the workflow adds its files to.
 	Trigger string `toml:"trigger"`
 	// Test runs before any build, on Linux, and a failure stops the
-	// release: "go test ./..." by default; "" runs none.
+	// release: "giode test ./..." by default; "" runs none.
 	Test *string `toml:"test"`
 	// Build is where the build number comes from: "run" (the default),
 	// the workflow's run number; or "tag", the fourth part of a

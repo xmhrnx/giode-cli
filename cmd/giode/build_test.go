@@ -115,7 +115,7 @@ func TestWorkflowPlatformsTriggerTest(t *testing.T) {
 	}
 
 	def := workflow(&config.Config{App: config.App{Platforms: []string{"linux", "macos"}}})
-	for _, w := range []string{"\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 60", "go test ./...", "needs: test", "giode build deb rpm", "needs: [linux, macos]", "push:\n    tags: [\"v*\"]"} {
+	for _, w := range []string{"\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 60", "giode test ./...", "needs: test", "giode build deb rpm", "needs: [linux, macos]", "push:\n    tags: [\"v*\"]"} {
 		if !strings.Contains(def, w) {
 			t.Errorf("default lacks %q", w)
 		}

@@ -3,7 +3,6 @@ package main
 
 import (
 	_ "embed"
-	"fmt"
 	"log"
 
 	"github.com/xmhrnx/giode/v2"
@@ -29,7 +28,7 @@ func main() {
 	}).OnClick(func() { count++ })
 
 	app := giode.New(giode.Config{
-		Title:      "[[.Name]]",
+		Title:      [[printf "%q" .Name]],
 		Resizable:  true,
 		Background: "theme.background",
 		Icon:       icon,
@@ -37,11 +36,7 @@ func main() {
 
 	// The view: a function returning the UI for the current state.
 	if err := app.Run(func() giode.Element {
-		return giode.Stack(giode.Styles{Width: -1, Height: -1, Align: giode.AlignCenter, Justify: giode.JustifyCenter, Gap: 16},
-			giode.Text("[[.Name]]", giode.Styles{Color: "theme.text", FontSize: 24}),
-			giode.Text(fmt.Sprintf("Clicks: %d", count), giode.Styles{Color: "theme.muted"}),
-			increment,
-		)
+		return counterView([[printf "%q" .Name]], count, increment)
 	}); err != nil {
 		log.Fatal(err)
 	}

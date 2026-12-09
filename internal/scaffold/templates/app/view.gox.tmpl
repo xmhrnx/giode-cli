@@ -1,0 +1,11 @@
+package main
+
+import "github.com/xmhrnx/giode/v2"
+
+func counterView(title string, count int, increment giode.Element) giode.Element {
+	return <Stack style={{Width: -1, Height: -1, Align: "center", Justify: "center", Gap: 16}}>
+		<Text style={{Color: "theme.text", FontSize: 24}}>{title}</Text>
+		<Text style={{Color: "theme.muted"}}>Clicks: {count}</Text>
+		{increment}
+	</Stack>
+}

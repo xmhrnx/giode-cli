@@ -1,0 +1,9 @@
+package gox
+
+import "embed"
+
+// Sources contains the translator used to compile views in an offline
+// Flathub sandbox. Ship source so the builder translates the tagged checkout.
+//
+//go:embed components.go dir.go gox.go schema.go style.go schema.json
+var Sources embed.FS

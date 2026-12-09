@@ -41,3 +41,25 @@ func TestRunViewsWithoutSidecars(t *testing.T) {
 		t.Error("GOFLAGS not restored")
 	}
 }
+
+// A package using GOX test files must work with stock go test options.
+func TestTestViews(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"go.mod":           "module test.local/views\n\ngo 1.25\n",
+		"counter.gox":      "package views\nfunc Count() int { return 42 }\n",
+		"counter_test.gox": "package views\nimport \"testing\"\nfunc TestCount(t *testing.T) { if Count() != 42 { t.Fatal(Count()) } }\nfunc TestExcluded(t *testing.T) { t.Fatal(\"unexpected test\") }",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOFLAGS", "-buildvcs=false")
+	if err := cmdTest([]string{"-C", dir, "-run", "^TestCount$", "./..."}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("test wrote source files: %v, %v", entries, err)
+	}
+}

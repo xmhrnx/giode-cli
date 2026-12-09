@@ -38,6 +38,8 @@ func init() {
 		{"new", "create a project from a template", newUsage, cmdNew},
 		{"init", "add giode.toml to an existing project", initUsage, cmdInit},
 		{"build", "build packages for one or more platforms", buildUsage, cmdBuild},
+		{"dev", "watch a desktop app with the visual inspector and profiler", devUsage, cmdDev},
+		{"test", "run Go tests with GOX views", testUsage, cmdTest},
 		{"run", "build and run on this computer, a device, a simulator or the browser", runUsage, cmdRun},
 		{"generate", "turn .gox view files into Go", generateUsage, cmdGenerate},
 		{"lsp", "run the language server for .gox files, for editors", lspUsage, cmdLSP},

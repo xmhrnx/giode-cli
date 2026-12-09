@@ -5,6 +5,8 @@
 [[end]]A [Giode](https://github.com/xmhrnx/giode) app for [[.PlatformNames]].
 
 ```sh
+giode dev                       # watch with the inspector and profiler
+giode test ./...                # test Go and GOX together
 giode run                       # run on this computer
 [[- if has "android"]]
 giode run android               # on a connected Android device or emulator
@@ -36,6 +38,8 @@ giode build web                 # dist/web
 [[- end]]
 giode doctor                    # check the toolchains
 ```
+
+Edit the counter layout in `view.gox`. Window setup and state live in `main.go`.
 
 App settings - name, ID, version, icon, permissions, signing - are in `giode.toml`.
 Replace the placeholders in `assets/` (see `assets/README.md`) before publishing.

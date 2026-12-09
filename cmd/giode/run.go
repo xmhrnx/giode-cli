@@ -50,11 +50,19 @@ Example:
 
 func cmdRun(args []string) error {
 	fs := flags("run", runUsage)
+	watch := fs.Bool("watch", false, "rebuild and restart the desktop app after edits")
 	dir := fs.String("C", ".", "project directory")
 	device := fs.String("device", "", "Android device serial, iPhone name or UDID, or simulator UDID (giode devices)")
 	mcp := fs.Bool("mcp", false, "start giode's MCP server so an AI agent can drive the app (GIODE_MCP=1)")
 	release := fs.Bool("release", false, "run a release build, signed as giode build -release signs it")
 	fs.BoolVar(&verbose, "x", false, "print the commands run")
+	var forwarded []string
+	for i, arg := range args {
+		if arg == "--" {
+			forwarded, args = args[i+1:], args[:i]
+			break
+		}
+	}
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -62,6 +70,16 @@ func cmdRun(args []string) error {
 	target, appArgs := "desktop", []string(nil)
 	if len(pos) > 0 {
 		target, appArgs = canonical(pos[0]), pos[1:]
+	}
+	appArgs = append(appArgs, forwarded...)
+	if *watch {
+		if *release {
+			return errors.New("--watch runs development builds")
+		}
+		if target != "desktop" {
+			return fmt.Errorf("--watch supports the desktop target")
+		}
+		return watchDesktop(*dir, appArgs, false, *mcp)
 	}
 	c, err := loadProject(*dir)
 	if err != nil {

@@ -74,7 +74,10 @@ jobs:
         run: giode doctor
       - name: Build
         working-directory: ${{ runner.temp }}/demo
-        run: giode build -x android windows linux web
+        run: |
+          giode test ./...
+          giode build -x android windows linux web
+          test -z "$(find . -name '*_gox.go' -print -quit)"
       - name: Build a signed Windows installer
         working-directory: ${{ runner.temp }}/demo
         env:

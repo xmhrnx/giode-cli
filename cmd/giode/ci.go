@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"golang.org/x/mod/semver"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,7 +118,7 @@ number.
 
 In giode.toml, [ci] trigger = "release" builds when a GitHub release is
 published instead, adding the files to it; test sets the commands run
-before building ("go test ./..." by default, "" for none); setup runs
+before building ("giode test ./..." by default, "" for none); setup runs
 commands before building on each runner (installing the C libraries a
 cgo app links); and windows_msys2 builds the Windows packages on a
 Windows runner with MSYS2's MINGW64 toolchain:
@@ -125,7 +127,7 @@ Windows runner with MSYS2's MINGW64 toolchain:
 	trigger = "release"
 	build = "tag"                   # build number from v1.4.2.7's last part, not the run number
 	dispatch = false                # no "Run workflow" button (the default with trigger = "release")
-	test = "go vet ./... && go test ./..."
+	test = "giode test -race ./..."
 	windows_msys2 = true
 	arch = ["amd64", "arm64"]       # builds per CPU: Linux on ubuntu-24.04-arm,
 	                               # Windows on windows-11-arm (CLANGARM64)
@@ -163,6 +165,7 @@ share extension's profile) the iOS job builds for the simulator only.
 func cmdCI(args []string) error {
 	fs := flags("ci", ciUsage)
 	dir := fs.String("C", ".", "project directory")
+	pin := fs.String("cli-version", "", "CLI release version or full commit SHA for this workflow")
 	force := fs.Bool("f", false, "overwrite an existing workflow")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -171,6 +174,12 @@ func cmdCI(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *pin == "" {
+		*pin = cliPin()
+	}
+	if !semver.IsValid(*pin) && !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(*pin) {
+		return errors.New("set --cli-version to a released CLI version or a full commit SHA")
+	}
 	path := filepath.Join(c.Dir, ".github", "workflows", "release.yml")
 	if _, err := os.Stat(path); err == nil && !*force {
 		return fmt.Errorf("%s exists; use -f to overwrite it", relPath(path))
@@ -178,7 +187,7 @@ func cmdCI(args []string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(workflow(c)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(workflow(c, *pin)), 0o644); err != nil {
 		return err
 	}
 	if c.CI.Trigger == "release" {
@@ -190,9 +199,29 @@ func cmdCI(args []string) error {
 }
 
 // workflow returns the release workflow for the project.
-func workflow(c *config.Config) string {
+func cliPin() string {
+	v := strings.TrimSuffix(currentVersion(), "+dirty")
+	if semver.IsValid(v) {
+		return v
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			if s.Key == "vcs.revision" {
+				return s.Value
+			}
+		}
+	}
+	return ""
+}
+
+func workflow(c *config.Config, pins ...string) string {
 	var b strings.Builder
-	if err := workflowTemplate.Execute(&b, newCIData(c)); err != nil {
+	d := newCIData(c)
+	d.CLIPin = cliPin()
+	if len(pins) > 0 {
+		d.CLIPin = pins[0]
+	}
+	if err := workflowTemplate.Execute(&b, d); err != nil {
 		panic(err) // the template is fixed; tests run it
 	}
 	return b.String()
@@ -210,6 +239,7 @@ type ciRunner struct {
 }
 
 type ciData struct {
+	CLIPin                         string
 	Keystore, Cert                 string
 	Linux, Windows                 []ciRunner
 	CrossWindows                   []string
@@ -255,7 +285,7 @@ func newCIData(c *config.Config) ciData {
 		}
 		return slices.Contains(c.App.Platforms, p)
 	}
-	test := "go test ./..."
+	test := "giode test ./..."
 	if c.CI.Test != nil {
 		test = *c.CI.Test
 	}
@@ -399,6 +429,8 @@ jobs:
         run: |
 [[.SetupLinux]]
 [[- end]]
+      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+      - run: giode version
       - name: Test (giode.toml ci.test)
         run: |
 [[.Test]]
@@ -426,7 +458,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev nsis osslsigncode
-          go install github.com/xmhrnx/giode-cli/cmd/giode@latest
+          go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+          giode version
 [[- if .SetupLinux]]
       - name: Project setup (giode.toml ci.setup)
         run: |
@@ -505,7 +538,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
-          go install github.com/xmhrnx/giode-cli/cmd/giode@latest
+          go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+          giode version
 [[- if .SetupLinux]]
       - name: Project setup (giode.toml ci.setup)
         run: |
@@ -556,7 +590,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@latest
+      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+      - run: giode version
 [[- if .SetupMac]]
       - name: Project setup (giode.toml ci.setup)
         run: |
@@ -639,7 +674,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@latest
+      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+      - run: giode version
 [[- if .SetupMac]]
       - name: Project setup (giode.toml ci.setup)
         run: |
@@ -730,7 +766,8 @@ jobs:
         run: |
           if ("${{ matrix.choco_nsis }}" -eq "true") { choco install nsis -y; "C:\Program Files (x86)\NSIS" | Out-File -Append $env:GITHUB_PATH }
           else { C:\msys64\usr\bin\pacman.exe -S --noconfirm mingw-w64-x86_64-nsis }
-      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@latest
+      - run: go install github.com/xmhrnx/giode-cli/cmd/giode@[[.CLIPin]]
+      - run: giode version
 [[- if .SetupWin]]
       - name: Project setup (giode.toml ci.setup; $MINGW_PACKAGE_PREFIX names this runner's packages)
         run: |
