@@ -47,6 +47,13 @@ which puts `giode` in `$(go env GOPATH)/bin`. `giode self-update` updates a rele
 install. Building apps needs Go 1.26 or later; `giode doctor` lists what else each
 target needs, and `giode doctor install <target>` sets it up.
 
+## Building GOX views
+
+Use `giode run` or `giode build` for projects with `.gox` files. The CLI translates
+`<Stack><TEXT>Hello</text></STACK>` into ordinary Giode calls in a temporary build
+directory. Keep the `.gox` source in version control. To inspect the translation, run
+`giode generate view.gox`. [GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
+
 ## Commands
 
 | Command | What it does |
