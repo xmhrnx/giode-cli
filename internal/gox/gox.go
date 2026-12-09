@@ -152,13 +152,7 @@ func check(name string, src []byte, schema *Schema, resolve bool, sourceName str
 	if schema == nil {
 		schema = builtinSchema()
 	}
-	g := &gen{components: make(map[string]int), name: sourceName, path: name, src: src, schema: schema}
-	g.lines = []int{0}
-	for i, c := range src {
-		if c == '\n' {
-			g.lines = append(g.lines, i+1)
-		}
-	}
+	g := newGen(name, src, schema, sourceName)
 	body, end, err := g.goCode(0, false)
 	if err != nil {
 		return nil, nil, err
@@ -189,6 +183,17 @@ func check(name string, src []byte, schema *Schema, resolve bool, sourceName str
 	return b, g.problems, nil
 }
 
+func newGen(name string, src []byte, schema *Schema, sourceName string) *gen {
+	g := &gen{components: make(map[string]int), name: sourceName, path: name, src: src, schema: schema}
+	g.lines = []int{0}
+	for i, c := range src {
+		if c == '\n' {
+			g.lines = append(g.lines, i+1)
+		}
+	}
+	return g
+}
+
 func (g *gen) format(body string) ([]byte, []error, error) {
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "%s%s. DO NOT EDIT.\n\n//line %s:1\n", headerPrefix, filepath.Base(g.name), g.name)
@@ -208,6 +213,7 @@ func (g *gen) format(body string) ([]byte, []error, error) {
 }
 
 type gen struct {
+	formatter  *sourceFormatter
 	components map[string]int
 	names      map[string]string
 	name, path string
@@ -313,7 +319,9 @@ func (g *gen) goCode(i int, inBraces bool) (string, int, error) {
 				return "", 0, err
 			}
 			b.WriteString(code)
-			b.WriteString(g.at(end))
+			if g.formatter == nil {
+				b.WriteString(g.at(end))
+			}
 			i, operand = end, true
 		case isIdentStart(rune(c)) || c >= utf8.RuneSelf:
 			j := i
@@ -375,6 +383,7 @@ func isIdentStart(r rune) bool {
 
 // node is a parsed element.
 type node struct {
+	syntax   *formatElement
 	at       int
 	tag      string
 	props    *part
@@ -409,6 +418,9 @@ func (g *gen) element(i int) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
+	if g.formatter != nil {
+		return g.formatter.mask(n.syntax), end, nil
+	}
 	var code string
 	if n.tag == "visible" {
 		code, err = g.visibleOne(n)
@@ -429,6 +441,9 @@ func (g *gen) parse(i int) (*node, int, error) {
 	if tag == "" {
 		return nil, 0, g.errorf(i, "expected a tag name")
 	}
+	if g.formatter != nil {
+		n.syntax = &formatElement{tag: tag}
+	}
 	if lower := strings.ToLower(tag); lower == "visible" || intrinsics[lower].fn != "" {
 		tag = lower
 	}
@@ -441,6 +456,9 @@ func (g *gen) parse(i int) (*node, int, error) {
 		}
 		if src[i] == '/' {
 			if i+1 < len(src) && src[i+1] == '>' {
+				if n.syntax != nil {
+					n.syntax.selfClosing = true
+				}
 				return n, i + 2, nil
 			}
 			return nil, 0, g.errorf(i, "expected /> or >")
@@ -496,6 +514,9 @@ func (g *gen) parse(i int) (*node, int, error) {
 			p.code = code
 			i = end + 1
 		}
+		if n.syntax != nil {
+			n.syntax.attrs = append(n.syntax.attrs, formatAttribute{name, *p})
+		}
 		switch {
 		case name == "style" && n.style != nil, name == "props" && n.props != nil, name == "if" && n.cond != nil:
 			return nil, 0, g.errorf(at, "%s given twice", name)
@@ -522,13 +543,18 @@ func (g *gen) parse(i int) (*node, int, error) {
 			if j >= len(src) || src[j] != '>' {
 				return nil, 0, g.errorf(j, "expected > closing </%s", name)
 			}
+			if n.syntax != nil {
+				n.syntax.closeTag = name
+			}
 			return n, j + 1, nil
 		case c == '<':
 			kid, end, err := g.parse(i)
 			if err != nil {
 				return nil, 0, err
 			}
-			if kid.tag == "visible" {
+			if n.syntax != nil {
+				n.syntax.children = append(n.syntax.children, formatChild{element: kid.syntax})
+			} else if kid.tag == "visible" {
 				// Its children join this element's, when shown.
 				code, err := g.visibleSlice(kid)
 				if err != nil {
@@ -556,6 +582,11 @@ func (g *gen) parse(i int) (*node, int, error) {
 			if kind == spreadPart && strings.TrimSpace(code) == "" {
 				return nil, 0, g.errorf(i, "{...} needs a slice of elements")
 			}
+			if n.syntax != nil {
+				n.syntax.children = append(n.syntax.children, formatChild{kind: kind, code: code})
+				i = end + 1
+				continue
+			}
 			switch lit, err := strconv.Unquote(strings.TrimSpace(code)); {
 			case kind == exprPart && err == nil:
 				// {"{"}, {" "}: text, as written.
@@ -572,7 +603,10 @@ func (g *gen) parse(i int) (*node, int, error) {
 				}
 				j++
 			}
-			if t := jsxText(string(src[i:j])); t != "" {
+			raw := string(src[i:j])
+			if n.syntax != nil {
+				n.syntax.children = append(n.syntax.children, formatChild{kind: textPart, code: raw})
+			} else if t := jsxText(raw); t != "" {
 				n.addText(t, i)
 			}
 			i = j

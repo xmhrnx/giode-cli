@@ -126,6 +126,8 @@ func (s *Server) request(m *message) (any, error) {
 		return s.completion(m.Params)
 	case "textDocument/hover":
 		return s.hover(m.Params)
+	case "textDocument/formatting":
+		return s.formatDocument(m.Params)
 	case "textDocument/definition", "textDocument/typeDefinition", "textDocument/implementation",
 		"textDocument/references", "textDocument/documentHighlight", "textDocument/signatureHelp":
 		return s.forward(m.Method, m.Params)
@@ -198,12 +200,13 @@ func (s *Server) initialize(params json.RawMessage) (any, error) {
 			"completionProvider": map[string]any{
 				"triggerCharacters": []string{"<", "\"", ".", "/"},
 			},
-			"hoverProvider":             true,
-			"definitionProvider":        s.gopls != nil,
-			"typeDefinitionProvider":    s.gopls != nil,
-			"implementationProvider":    s.gopls != nil,
-			"referencesProvider":        s.gopls != nil,
-			"documentHighlightProvider": s.gopls != nil,
+			"documentFormattingProvider": true,
+			"hoverProvider":              true,
+			"definitionProvider":         s.gopls != nil,
+			"typeDefinitionProvider":     s.gopls != nil,
+			"implementationProvider":     s.gopls != nil,
+			"referencesProvider":         s.gopls != nil,
+			"documentHighlightProvider":  s.gopls != nil,
 			"signatureHelpProvider": map[string]any{
 				"triggerCharacters": []string{"(", ","},
 			},

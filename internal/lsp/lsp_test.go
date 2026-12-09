@@ -373,3 +373,37 @@ func TestSaveKeepsGoInMemory(t *testing.T) {
 		t.Fatalf("unexpected sibling after save: %v", err)
 	}
 }
+
+func TestDocumentFormatting(t *testing.T) {
+	c := newClient(t, Options{Gopls: "off"})
+	result := c.call("initialize", map[string]any{})
+	var init struct {
+		Capabilities struct {
+			DocumentFormattingProvider bool `json:"documentFormattingProvider"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(result, &init); err != nil || !init.Capabilities.DocumentFormattingProvider {
+		t.Fatalf("formatting capability absent: %s", result)
+	}
+	uri := uriOf(filepath.Join(t.TempDir(), "view.gox"))
+	const src = "package p\nvar title=<Text>{1+2} 🌻</Text>"
+	c.conn.notify("textDocument/didOpen", didOpenParams{TextDocument: textDocumentItem{
+		URI: uri, LanguageID: "gox", Version: 1, Text: src,
+	}})
+	params := map[string]any{
+		"textDocument": textDocumentIdentifier{URI: uri},
+		"options":      map[string]any{"tabSize": 4, "insertSpaces": true},
+	}
+	var edits []textEdit
+	err := json.Unmarshal(c.call("textDocument/formatting", params), &edits)
+	if err != nil || len(edits) != 1 {
+		t.Fatalf("expected one formatting edit, got %v, %v", edits, err)
+	}
+	want := "package p\n\nvar title = <Text>{1 + 2} 🌻</Text>\n"
+	if edits[0].NewText != want || edits[0].Range.End != (position{Line: 1, Character: 31}) {
+		t.Fatalf("got %+v, want formatted GOX and a UTF-16 range", edits[0])
+	}
+	if _, err := os.Stat(pathOf(uri)); !os.IsNotExist(err) {
+		t.Fatalf("editor formatting wrote to disk: %v", err)
+	}
+}
