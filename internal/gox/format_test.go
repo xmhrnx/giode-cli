@@ -18,7 +18,7 @@ func TestFormat(t *testing.T) {
 		{
 			name: "Go and structural children",
 			src:  "package p\nfunc view(n int)any{ return<Stack  style = {{Gap:8+2}}><Text>{n+1}</TEXT><divider/></stack> }",
-			want: "package p\n\nfunc view(n int) any {\n\treturn <Stack style={{Gap: 8 + 2}}>\n\t\t<Text>{n + 1}</TEXT>\n\t\t<divider />\n\t</stack>\n}\n",
+			want: "package p\n\nfunc view(n int) any {\n\treturn <Stack style={{Gap: 8 + 2}}>\n\t\t       <Text>{n + 1}</TEXT>\n\t\t       <divider />\n\t       </stack>\n}\n",
 		},
 		{
 			name: "inline spread is kept compact",
@@ -28,11 +28,19 @@ func TestFormat(t *testing.T) {
 				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>{...children}</stack>\n}\n",
 		},
 		{
-			name: "previously expanded spread",
+			name: "multiline spread aligns under opening tag",
 			src: "package p\nfunc view() any {\n" +
 				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>\n\t\t{...children}\n\t</stack>\n}\n",
 			want: "package p\n\nfunc view() any {\n" +
-				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>{...children}</stack>\n}\n",
+				"\treturn <stack style={{Gap: 6, Width: \"fill\"}}>\n" +
+				"\t\t       {...children}\n\t       </stack>\n}\n",
+		},
+		{
+			name: "alignment after another tag on the same line",
+			src:  "package p\nvar x = choose(<text>Hi</text>, <stack>\n{...children}\n</stack>)\n",
+			want: "package p\n\nvar x = choose(<text>Hi</text>, <stack>\n" +
+				"\t" + strings.Repeat(" ", len("var x = choose(<text>Hi</text>, ")) + "{...children}\n" +
+				strings.Repeat(" ", len("var x = choose(<text>Hi</text>, ")) + "</stack>)\n",
 		},
 		{
 			name: "single expression retains meaningful surrounding spaces",
@@ -149,5 +157,14 @@ func TestFormatLineComment(t *testing.T) {
 	next, err := Format("view.gox", out)
 	if err != nil || !bytes.Equal(next, out) {
 		t.Fatalf("formatting twice changed the output: %q, %v", next, err)
+	}
+}
+
+func TestIndentGoWithColumnAlignment(t *testing.T) {
+	t.Parallel()
+	const src = "f(func() {\n\tcall()\n\n\tf(`one\n two`)\n})"
+	const want = "f(func() {\n\t\t       call()\n\n\t\t       f(`one\n two`)\n\t       })"
+	if got := indentGo(src, "\t       "); got != want {
+		t.Fatalf("indentGo = %q, want %q", got, want)
 	}
 }

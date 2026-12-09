@@ -28,11 +28,11 @@ func Format(name string, src []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	result, err := f.restore(string(out), "")
-	if err != nil {
+	var result strings.Builder
+	if err := f.restore(&result, string(out)); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	return []byte(result), nil
+	return []byte(result.String()), nil
 }
 
 type sourceFormatter struct {
@@ -69,11 +69,11 @@ func (f *sourceFormatter) mask(el *formatElement) string {
 	return " " + name + "() "
 }
 
-func (f *sourceFormatter) restore(src, firstIndent string) (string, error) {
+func (f *sourceFormatter) restore(b *strings.Builder, src string) error {
 	if !strings.Contains(src, f.prefix) {
-		return src, nil
+		b.WriteString(src)
+		return nil
 	}
-	var b strings.Builder
 	last := 0
 	tokens := scanGo(src)
 	for {
@@ -86,25 +86,32 @@ func (f *sourceFormatter) restore(src, firstIndent string) (string, error) {
 			continue
 		}
 		at := int(pos) - 1
-		start := strings.LastIndexByte(src[:at], '\n') + 1
-		line := src[start:at]
-		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-		if start == 0 {
-			indent = firstIndent + indent
-		}
 		b.WriteString(src[last:at])
-		if err := f.writeElement(&b, el, indent); err != nil {
-			return "", err
+		if err := f.writeElement(b, el); err != nil {
+			return err
 		}
 		// gofmt collapses the empty call, even when its original line
 		// break made it lay out an enclosing Go block on separate lines.
 		last = at + len(lit) + len("()")
 	}
 	b.WriteString(src[last:])
-	return b.String(), nil
+	return nil
 }
 
-func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement, indent string) error {
+// elementIndent uses the opening tag's column, including any preceding Go
+// code or already-restored markup. Keep tabs so columns line up at any tab size.
+func elementIndent(output string) string {
+	line := output[strings.LastIndexByte(output, '\n')+1:]
+	return strings.Map(func(r rune) rune {
+		if r == '\t' {
+			return r
+		}
+		return ' '
+	}, line)
+}
+
+func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement) error {
+	indent := elementIndent(b.String())
 	b.WriteByte('<')
 	b.WriteString(el.tag)
 	for _, attr := range el.attrs {
@@ -118,11 +125,9 @@ func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement, in
 		case attr.name == "props":
 			form = arguments
 		}
-		expr, err := f.expression(attr.part.code, indent, form)
-		if err != nil {
+		if err := f.writeExpression(b, attr.part.code, indent, form); err != nil {
 			return fmt.Errorf("<%s> %s: %w", el.tag, attr.name, err)
 		}
-		b.WriteString(expr)
 		b.WriteByte('}')
 	}
 	if el.selfClosing {
@@ -135,7 +140,7 @@ func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement, in
 	block := !preserveText && !el.singleInterpolation()
 	childIndent := indent
 	if block {
-		childIndent += "\t"
+		childIndent = "\t" + indent
 	}
 	wroteChild := false
 	for _, child := range el.children {
@@ -184,8 +189,8 @@ func (el *formatElement) multilineAttributes() bool {
 	return false
 }
 
-// singleInterpolation allows a lone Go child to sit between the tags,
-// ignoring indentation-only spans between it and the tags.
+// singleInterpolation keeps a lone Go child inline when it was already
+// on the same line as its tags.
 func (el *formatElement) singleInterpolation() bool {
 	if el.multilineAttributes() {
 		return false
@@ -196,12 +201,12 @@ func (el *formatElement) singleInterpolation() bool {
 			return false
 		}
 		if child.kind == textPart {
-			if jsxText(child.code) != "" {
+			if strings.ContainsRune(child.code, '\n') || jsxText(child.code) != "" {
 				return false
 			}
 			continue
 		}
-		if found || strings.ContainsRune(strings.TrimSpace(child.code), '\n') || isEmptyGo(child.code) {
+		if found || strings.ContainsRune(child.code, '\n') || isEmptyGo(child.code) {
 			return false
 		}
 		found = true
@@ -230,21 +235,19 @@ func (el *formatElement) multiline() bool {
 
 func (f *sourceFormatter) writeChild(b *strings.Builder, child formatChild, indent string) error {
 	if child.element != nil {
-		return f.writeElement(b, child.element, indent)
+		return f.writeElement(b, child.element)
 	}
 	if child.kind == textPart {
 		b.WriteString(child.code)
 		return nil
 	}
-	expr, err := f.expression(child.code, indent, goExpression)
-	if err != nil {
-		return err
-	}
 	b.WriteByte('{')
 	if child.kind == spreadPart {
 		b.WriteString("...")
 	}
-	b.WriteString(expr)
+	if err := f.writeExpression(b, child.code, indent, goExpression); err != nil {
+		return err
+	}
 	b.WriteByte('}')
 	return nil
 }
@@ -257,13 +260,14 @@ const (
 	arguments
 )
 
-// expression uses a synthetic Go declaration so gofmt has enough context to
+// writeExpression uses a synthetic Go declaration so gofmt has enough context to
 // format an expression, shorthand style literal, or component argument list.
-func (f *sourceFormatter) expression(code, indent string, form expressionForm) (string, error) {
+func (f *sourceFormatter) writeExpression(b *strings.Builder, code, indent string, form expressionForm) error {
 	if form == goExpression && isEmptyGo(code) {
 		// Comment-only children are legal. Keep their original lines,
 		// including a newline needed after a // comment.
-		return code, nil
+		b.WriteString(code)
+		return nil
 	}
 	prefix := "var _ = "
 	var suffix string
@@ -283,7 +287,7 @@ func (f *sourceFormatter) expression(code, indent string, form expressionForm) (
 	}
 	formatted, err := format.Source([]byte(prefix + code + suffix + "\n"))
 	if err != nil {
-		return "", err
+		return err
 	}
 	out := strings.TrimRight(strings.TrimPrefix(string(formatted), prefix), " \t\r\n")
 	out = strings.TrimRight(strings.TrimSuffix(out, suffix), " \t\r\n")
@@ -291,7 +295,7 @@ func (f *sourceFormatter) expression(code, indent string, form expressionForm) (
 	if endsInLineComment(out) {
 		out += "\n" + indent
 	}
-	return f.restore(out, indent)
+	return f.restore(b, out)
 }
 
 // A multiline GOX style list can omit the final comma even though the
@@ -342,7 +346,7 @@ func indentGo(src, indent string) string {
 			continue
 		}
 		at := int(pos) - 1
-		b.WriteString(strings.ReplaceAll(src[start:at], "\n", "\n"+indent))
+		writeGoLines(&b, src[start:at], indent)
 		// Scanner omits CR from literal values, so find the literal end
 		// in the original string rather than using len(lit).
 		end := "`"
@@ -352,8 +356,25 @@ func indentGo(src, indent string) string {
 		start = at + 1 + strings.Index(src[at+1:], end) + len(end)
 		b.WriteString(src[at:start])
 	}
-	b.WriteString(strings.ReplaceAll(src[start:], "\n", "\n"+indent))
+	writeGoLines(&b, src[start:], indent)
 	return b.String()
+}
+
+// Write the Go continuation's tabs before the column-alignment spaces,
+// so a tab adds a full indent instead of advancing to the next tab stop.
+func writeGoLines(b *strings.Builder, src, indent string) {
+	lines := strings.Split(src, "\n")
+	b.WriteString(lines[0])
+	for i, line := range lines[1:] {
+		b.WriteByte('\n')
+		if line == "" && i < len(lines)-2 {
+			continue
+		}
+		tabs := len(line) - len(strings.TrimLeft(line, "\t"))
+		b.WriteString(line[:tabs])
+		b.WriteString(indent)
+		b.WriteString(line[tabs:])
+	}
 }
 
 func endsInLineComment(src string) bool {
