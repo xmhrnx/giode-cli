@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/xmhrnx/giode-cli/internal/gox"
 )
@@ -24,6 +25,9 @@ type Options struct {
 	// GenerateOnSave writes view_gox.go when view.gox is saved without
 	// mistakes, so the rest of the package and other tools see it.
 	GenerateOnSave *bool `json:"generateOnSave"`
+	// Log, when set, gets every message to and from the editor and
+	// gopls.
+	Log io.Writer `json:"-"`
 }
 
 // Server is a language server for .gox files.
@@ -57,7 +61,8 @@ type document struct {
 	genVersion int
 	goplsOpen  bool
 
-	goxDiags   []any // giode generate's mistake, if any
+	goxDiags   []any // giode generate's mistakes
+	fatal      bool  // whether one of them stops the Go being generated
 	goplsDiags []any // gopls's, mapped to the .gox file
 }
 
@@ -71,6 +76,9 @@ func Serve(r io.Reader, w io.Writer, opts Options) error {
 		byGen:   map[string]*document{},
 		schemas: map[string]*gox.Schema{},
 		onDisk:  map[string]*diskMap{},
+	}
+	if opts.Log != nil {
+		s.editor.trace = tracer(opts.Log, "editor")
 	}
 	defer s.stopGopls()
 	for {
@@ -268,14 +276,18 @@ func (s *Server) update(d *document) {
 	if name == "" {
 		name = "view.gox"
 	}
-	out, err := gox.Generate(name, []byte(src.s), schema)
+	out, problems, err := gox.Check(name, []byte(src.s), schema)
 	if err != nil {
-		d.goxDiags = goxDiagnostics(err, src)
+		// gopls keeps the last Go there was.
+		d.goxDiags, d.fatal = goxDiagnostics(err, src), true
 		s.publishLocked(d)
 		s.mu.Unlock()
 		return
 	}
-	d.goxDiags = nil
+	d.goxDiags, d.fatal = nil, false
+	for _, p := range problems {
+		d.goxDiags = append(d.goxDiags, goxDiagnostics(p, src)...)
+	}
 	d.gen = newText(string(out))
 	d.smap = newSourceMap(d.gen, src, filepath.Base(name))
 	d.genVersion++
@@ -336,17 +348,24 @@ func (s *Server) close(uri string) {
 	s.editor.notify("textDocument/publishDiagnostics", publishDiagnosticsParams{URI: uri, Diagnostics: []any{}})
 }
 
-// publishLocked sends the document's diagnostics: giode generate's
-// mistake while there is one, gopls's otherwise.
+// publishLocked sends the document's diagnostics: giode generate's, and
+// gopls's unless no Go could be generated.
 func (s *Server) publishLocked(d *document) {
-	diags := d.goxDiags
-	if diags == nil {
-		diags = d.goplsDiags
-	}
-	if diags == nil {
-		diags = []any{}
+	diags := append([]any{}, d.goxDiags...)
+	if !d.fatal {
+		diags = append(diags, d.goplsDiags...)
 	}
 	s.editor.notify("textDocument/publishDiagnostics", publishDiagnosticsParams{URI: d.uri, Diagnostics: diags})
+}
+
+// tracer returns a conn trace that writes to w.
+func tracer(w io.Writer, peer string) func(string, []byte) {
+	var mu sync.Mutex
+	return func(dir string, b []byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		fmt.Fprintf(w, "%s %s %s %s\n", time.Now().Format("15:04:05.000"), peer, dir, b)
+	}
 }
 
 // goxDiagnostics turns giode generate's error into diagnostics.
@@ -749,7 +768,7 @@ func (s *Server) goplsDiagnostics(params json.RawMessage) {
 	}
 	s.mu.Lock()
 	d.goplsDiags = out
-	if d.goxDiags == nil {
+	if !d.fatal {
 		s.publishLocked(d)
 	}
 	s.mu.Unlock()

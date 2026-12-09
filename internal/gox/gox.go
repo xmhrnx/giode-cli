@@ -29,6 +29,7 @@ package gox
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/format"
 	"go/parser"
@@ -139,6 +140,20 @@ const intrinsicNames = "box, row, stack, grid, text, icon, divider, image and ca
 // schema describes Giode's styles, for style={{...}}: nil uses the one
 // this CLI was built with (LoadSchema finds the project's).
 func Generate(name string, src []byte, schema *Schema) ([]byte, error) {
+	out, problems, err := Check(name, src, schema)
+	if err != nil {
+		return nil, err
+	}
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
+	return out, nil
+}
+
+// Check is Generate for editors. Mistakes in style values, which leave
+// the rest of the file's Go whole, are problems: out is the Go with those
+// fields left out. err is a mistake no Go can come from, and out is nil.
+func Check(name string, src []byte, schema *Schema) ([]byte, []error, error) {
 	if schema == nil {
 		schema = builtinSchema()
 	}
@@ -151,26 +166,26 @@ func Generate(name string, src []byte, schema *Schema) ([]byte, error) {
 	}
 	body, end, err := g.goCode(0, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if end != len(src) {
-		return nil, g.errorf(end, "unexpected }")
+		return nil, nil, g.errorf(end, "unexpected }")
 	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "%s%s. DO NOT EDIT.\n\n//line %s:1\n", headerPrefix, g.name, g.name)
 	out.WriteString(body)
 	if g.usedGiode || g.usedFmt || g.usedProps {
 		if err := g.addImports(&out); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// Formatting also checks the Go; its errors name the .gox file,
 	// through the line directives.
 	b, err := format.Source(out.Bytes())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return fixColumns(b), nil
+	return fixColumns(b), g.problems, nil
 }
 
 type gen struct {
@@ -178,6 +193,7 @@ type gen struct {
 	src        []byte
 	lines      []int
 	schema     *Schema
+	problems   []error // mistakes that leave the Go whole
 	usedGiode  bool
 	usedFmt    bool
 	usedProps  bool

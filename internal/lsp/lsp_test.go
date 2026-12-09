@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -242,7 +241,7 @@ func Text(s string, st ...Styles) Element          { return nil }
 }
 
 func TestServer(t *testing.T) {
-	if _, err := exec.LookPath("gopls"); err != nil {
+	if findGopls() == "" {
 		t.Skip("no gopls")
 	}
 	dir := project(t)
@@ -349,6 +348,12 @@ func TestServer(t *testing.T) {
 		ds := c.diagnostics(uri, func(ds []diagnostic) bool { return len(ds) > 0 && ds[0].Source == "giode" })
 		if !strings.Contains(ds[0].Message, "did you mean Align?") || ds[0].Range.Start != pos("Algn", 0) {
 			t.Errorf("diagnostics: %+v", ds)
+		}
+		// The Go is still generated, without the field, so gopls answers.
+		var h hover
+		json.Unmarshal(c.call("textDocument/hover", params(pos("c.count}", 3))), &h)
+		if !strings.Contains(h.Contents.Value, "count int") {
+			t.Errorf("hover with a mistake in a style: %+v", h)
 		}
 	})
 	t.Run("generate on save", func(t *testing.T) {

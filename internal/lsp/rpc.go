@@ -50,6 +50,9 @@ func (m *message) isRequest() bool { return m.Method != "" && len(m.ID) > 0 }
 type conn struct {
 	r *bufio.Reader
 
+	// trace, when set, gets each message read ("<-") and written ("->").
+	trace func(dir string, b []byte)
+
 	wmu sync.Mutex
 	w   io.Writer
 
@@ -78,6 +81,9 @@ func (c *conn) read() (*message, error) {
 	if _, err := io.ReadFull(c.r, b); err != nil {
 		return nil, err
 	}
+	if c.trace != nil {
+		c.trace("<-", b)
+	}
 	var m message
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("lsp: %v", err)
@@ -94,6 +100,9 @@ func (c *conn) write(m *message) error {
 	}
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if c.trace != nil {
+		c.trace("->", b)
+	}
 	if _, err := fmt.Fprintf(c.w, "Content-Length: %d\r\n\r\n", len(b)); err != nil {
 		return err
 	}

@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 )
 
@@ -23,11 +26,10 @@ type gopls struct {
 func startGopls(s *Server, editorParams json.RawMessage) (*gopls, error) {
 	path := s.opts.Gopls
 	if path == "" {
-		p, err := exec.LookPath("gopls")
-		if err != nil {
-			return nil, errors.New("gopls isn't on PATH (go install golang.org/x/tools/gopls@latest)")
+		path = findGopls()
+		if path == "" {
+			return nil, errors.New("gopls isn't on PATH or in $(go env GOPATH)/bin (go install golang.org/x/tools/gopls@latest)")
 		}
-		path = p
 	}
 	cmd := exec.Command(path)
 	cmd.Stderr = os.Stderr
@@ -43,6 +45,9 @@ func startGopls(s *Server, editorParams json.RawMessage) (*gopls, error) {
 		return nil, err
 	}
 	g := &gopls{conn: newConn(out, in), cmd: cmd, done: make(chan struct{})}
+	if s.opts.Log != nil {
+		g.conn.trace = tracer(s.opts.Log, "gopls")
+	}
 	go g.loop(s)
 
 	var p map[string]any
@@ -83,6 +88,40 @@ func startGopls(s *Server, editorParams json.RawMessage) (*gopls, error) {
 		return nil, err
 	}
 	return g, nil
+}
+
+// findGopls returns the gopls on PATH, or else the one go install put in
+// GOPATH's bin, as the Go extensions for editors install it.
+func findGopls() string {
+	if p, err := exec.LookPath("gopls"); err == nil {
+		return p
+	}
+	out, err := exec.Command("go", "env", "GOBIN", "GOPATH").Output()
+	if err != nil {
+		return ""
+	}
+	// One line each, GOBIN's empty when unset.
+	lines := strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n")
+	var dirs []string
+	if len(lines) > 0 && strings.TrimSpace(lines[0]) != "" {
+		dirs = append(dirs, strings.TrimSpace(lines[0]))
+	}
+	if len(lines) > 1 {
+		for _, p := range filepath.SplitList(strings.TrimSpace(lines[1])) {
+			dirs = append(dirs, filepath.Join(p, "bin"))
+		}
+	}
+	name := "gopls"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
+	return ""
 }
 
 // loop reads what gopls sends until it exits.

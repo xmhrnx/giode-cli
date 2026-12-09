@@ -37,11 +37,15 @@ func (g *gen) styleFields(p part) (string, error) {
 			if s := g.suggest(e.key); s != "" {
 				msg += "; did you mean " + s + "?"
 			}
-			return "", g.errorf(e.at, "%s", msg)
+			// A mistake in one field leaves the rest of the file's Go
+			// whole, for editors; the field is left out.
+			g.problems = append(g.problems, g.errorf(e.at, "%s", msg))
+			continue
 		}
 		code, err := g.styleValue(f, e)
 		if err != nil {
-			return "", err
+			g.problems = append(g.problems, err)
+			continue
 		}
 		out = append(out, g.at(e.at)+code)
 	}
