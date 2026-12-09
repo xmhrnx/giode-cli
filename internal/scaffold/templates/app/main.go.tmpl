@@ -21,11 +21,7 @@ func main() {
 	// every event. Use giode.NewState for values other goroutines set.
 	count := 0
 
-	increment := giode.Button("Count", giode.Styles{
-		Background:   "theme.primary",
-		Color:        "theme.onprimary",
-		BorderRadius: 8,
-	}).OnClick(func() { count++ })
+	increment := incrementButton(func() { count++ })
 
 	app := giode.New(giode.Config{
 		Title:      [[printf "%q" .Name]],

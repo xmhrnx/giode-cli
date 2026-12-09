@@ -43,13 +43,8 @@ type sourceFormatter struct {
 type formatElement struct {
 	tag, closeTag string
 	selfClosing   bool
-	attrs         []formatAttribute
+	attrs         []namedAttribute
 	children      []formatChild
-}
-
-type formatAttribute struct {
-	name string
-	part part
 }
 
 type formatChild struct {

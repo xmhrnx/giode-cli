@@ -52,7 +52,9 @@ target needs, and `giode doctor install <target>` sets it up.
 Use `giode dev`, `giode build`, or `giode test` for projects with `.gox` files. The CLI translates
 `<Stack><TEXT>Hello</text></STACK>` into ordinary Giode calls in a temporary build
 directory. Keep the `.gox` source in version control. To inspect the translation, run
-`giode generate view.gox`. [GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
+`giode generate view.gox`. Tags work anywhere a Go expression is valid in a `.gox`
+file, including `button := <button onClick={save}>Save</button>`.
+[GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
 
 ## Commands
 

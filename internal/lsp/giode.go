@@ -140,6 +140,13 @@ func wordAt(s string, off int) (string, int) {
 // a closing tag.
 func tagAt(s string, off int) (start int, closing, ok bool) {
 	start = wordStart(s, off)
+	for start > 0 && s[start-1] == '.' {
+		part := wordStart(s, start-1)
+		if part == start-1 {
+			break
+		}
+		start = part
+	}
 	i := start
 	if i > 0 && s[i-1] == '/' {
 		closing = true
@@ -337,9 +344,10 @@ func (s *Server) tagCompletions(d *document, start, off int, closing bool) *comp
 }
 
 var attrDocs = map[string]string{
-	"style": "The element's `giode.Styles`: `style={{Gap: 8, Align: \"center\"}}`, or `style={st}` for a value.",
-	"props": "What the element or component takes before its style: `props={title}`, or several, `props={title, count}`.",
-	"if":    "The condition `<visible>` shows its children on.",
+	"style":   "The element's `giode.Styles`: `style={{Gap: 8, Align: \"center\"}}`, or `style={st}` for a value.",
+	"props":   "What the element or component takes before its style: `props={title}`, or several, `props={title, count}`.",
+	"if":      "The condition `<visible>` shows its children on.",
+	"onClick": "Registers a click handler. `<button onClick={save}>Save</button>` calls `Button(\"Save\").OnClick(save)`.",
 }
 
 func (s *Server) attrCompletions(d *document, tag string, start, off int) *completionList {
@@ -347,6 +355,8 @@ func (s *Server) attrCompletions(d *document, tag string, start, off int) *compl
 	names := []string{"style", "props"}
 	if strings.EqualFold(tag, "visible") {
 		names = []string{"if"}
+	} else if strings.EqualFold(tag, "button") {
+		names = append(names, "onClick")
 	}
 	list := &completionList{Items: []completionItem{}}
 	for _, n := range names {

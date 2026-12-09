@@ -2,12 +2,10 @@ package main
 
 import (
 	"testing"
-
-	"github.com/xmhrnx/giode/v2"
 )
 
 func TestCounterView(t *testing.T) {
-	if view := counterView("Counter", 2, giode.Button("Count")); view == nil {
+	if view := counterView("Counter", 2, incrementButton(func() {})); view == nil {
 		t.Fatal("counter view is empty")
 	}
 }

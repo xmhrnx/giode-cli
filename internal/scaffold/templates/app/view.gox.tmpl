@@ -2,6 +2,10 @@ package main
 
 import "github.com/xmhrnx/giode/v2"
 
+func incrementButton(onClick func()) giode.Element {
+	return <button style={{Background: "theme.primary", Color: "theme.onprimary", BorderRadius: 8}} onClick={onClick}>Count</button>
+}
+
 func counterView(title string, count int, increment giode.Element) giode.Element {
 	return <Stack style={{Width: -1, Height: -1, Align: "center", Justify: "center", Gap: 16}}>
 		<Text style={{Color: "theme.text", FontSize: 24}}>{title}</Text>

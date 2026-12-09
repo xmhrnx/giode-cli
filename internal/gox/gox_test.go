@@ -84,6 +84,14 @@ func Icon(name string, st ...Styles) Element       { return el{} }
 func Divider(st ...Styles) Element                 { return el{} }
 func Image(img image.Image, st ...Styles) Element  { return el{} }
 
+type button struct{ el }
+
+func Button(label string, st ...Styles) *button           { return &button{} }
+func (b *button) OnClick(fn func()) *button              { return b }
+func (b *button) OnChange(fn func(string)) *button       { return b }
+
+var Input = struct{ Text func(string, ...Styles) *button }{Text: Button}
+
 type Painter struct{}
 
 func Canvas(st Styles, draw func(p *Painter)) Element { return el{} }
@@ -117,6 +125,27 @@ import "github.com/xmhrnx/giode/v2"
 
 func paint() giode.Element {
 	return <canvas style={{Width: 10}} props={func(p *giode.Painter) {}}/>
+}
+`)
+	write("app/controls.gox", `package main
+
+import "github.com/xmhrnx/giode/v2"
+
+var globalButton = <BUTTON>Top</button>
+
+func controls(n int) giode.Element {
+	button := <Button style={{Width: 30}} onClick={func() { n++ }}>Add {n}</BUTTON>
+	_ = []giode.Element{<button>Slice</button>, pick(true, <button>A</button>, <button>B</button>)}
+	_ = map[string]giode.Element{"map": <button>Map</button>}
+	out := make(chan giode.Element, 1)
+	out <- <button>Send</button>
+	_ = <-out
+	_ = 1<<n
+	_ = <giode.Input.Text props={"Name"} onChange={func(value string) {}} />
+	v := struct{ Pane func() giode.Element }{Pane: func() giode.Element { return <button>Pane</button> }}
+	_ = <v.Pane />
+	<button>Expression statement</button>
+	return button
 }
 `)
 	app := filepath.Join(root, "app")
@@ -200,8 +229,10 @@ func TestGenerateOutput(t *testing.T) {
 
 func TestGenerateErrors(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
-		{"package p\n\nvar x = <stack onClick={f}/>\n", "x.gox:3:16: unknown attribute onClick"},
+		{"package p\n\nvar x = <stack onclick={f}/>\n", "x.gox:3:16: unknown attribute onclick"},
 		{"package p\n\nvar x = <stack></row>\n", "x.gox:3:16: </row> closes <stack>"},
+		{"package p\n\nvar x = <button onClick={f} onClick={g}/>", "onClick given twice"},
+		{"package p\n\nvar x = <visible onClick={f}/>", "<visible> takes only if={...}"},
 
 		{"package p\n\nvar x = <text><divider/></text>\n", "<text> takes text and {expressions}, not elements"},
 		{"package p\n\nvar x = <stack>\n", "<stack> isn't closed"},

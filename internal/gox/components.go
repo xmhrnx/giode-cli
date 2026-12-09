@@ -205,9 +205,13 @@ func (g *gen) resolveComponents(translated []byte) (map[string]string, error) {
 			alias, e := aliases.lookup(prefix)
 			err = e
 			if err == nil {
+				head, rest, qualified := strings.Cut(member, ".")
 				var actual string
-				actual, err = imported[alias].lookup(member)
+				actual, err = imported[alias].lookup(head)
 				name = alias + "." + actual
+				if qualified {
+					name += "." + rest
+				}
 			}
 		} else {
 			name, err = local.lookup(tag)

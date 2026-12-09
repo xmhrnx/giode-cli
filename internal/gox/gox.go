@@ -99,6 +99,7 @@ var intrinsics = map[string]intrinsic{
 	"grid":    {"Grid", container},
 	"text":    {"Text", textual},
 	"icon":    {"Icon", textual},
+	"button":  {"Button", textual},
 	"divider": {"Divider", leaf},
 	"image":   {"Image", valued},
 	"canvas":  {"Canvas", painted},
@@ -118,6 +119,7 @@ var Tags = []Tag{
 	{"stack", "`giode.Stack(style, children...)`: children one under another."},
 	{"grid", "`giode.Grid(style, children...)`: children on the columns and rows of `GridColumns` and `GridRows`."},
 	{"text", "`giode.Text(text, style)`: its text and `{expressions}` joined into one string, or `props={str}`."},
+	{"button", "`giode.Button(label, style)`: a clickable control with a text label and optional `onClick={handler}`."},
 	{"icon", "`giode.Icon(name, style)`: the icon named by its text, or `props={name}`."},
 	{"divider", "`giode.Divider(style)`: a line between items. Takes no children."},
 	{"image", "`giode.Image(img, style)`: `props={img}`. Takes no children."},
@@ -290,8 +292,12 @@ func (g *gen) goCode(i int, inBraces bool) (string, int, error) {
 			if j < 0 {
 				return "", 0, g.errorf(i, "comment not terminated")
 			}
-			b.Write(src[i : i+2+j+2])
-			i += 2 + j + 2
+			end := i + 2 + j + 2
+			if bytes.IndexByte(src[i:end], '\n') >= 0 {
+				operand = false
+			}
+			b.Write(src[i:end])
+			i = end
 		case c == '"' || c == '\'' || c == '`':
 			j, err := g.quoted(i)
 			if err != nil {
@@ -313,7 +319,10 @@ func (g *gen) goCode(i int, inBraces bool) (string, int, error) {
 		case c == ')' || c == ']':
 			b.WriteByte(c)
 			i, operand = i+1, true
-		case c == '<' && !operand && i+1 < len(src) && (src[i+1] == '>' || isIdentStart(rune(src[i+1]))):
+		case c == '<' && i+1 < len(src) && (src[i+1] == '<' || src[i+1] == '=' || src[i+1] == '-'):
+			b.Write(src[i : i+2])
+			i, operand = i+2, false
+		case c == '<' && !operand && g.startsTag(i+1):
 			code, end, err := g.element(i)
 			if err != nil {
 				return "", 0, err
@@ -347,7 +356,10 @@ func (g *gen) goCode(i int, inBraces bool) (string, int, error) {
 			}
 			b.Write(src[i:j])
 			i, operand = j, true
-		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+		case c == '\n':
+			b.WriteByte(c)
+			i, operand = i+1, false
+		case c == ' ' || c == '\t' || c == '\r':
 			b.WriteByte(c)
 			i++
 		default:
@@ -359,6 +371,14 @@ func (g *gen) goCode(i int, inBraces bool) (string, int, error) {
 		return "", 0, g.errorf(len(src), "missing }")
 	}
 	return b.String(), i, nil
+}
+
+func (g *gen) startsTag(i int) bool {
+	if i == len(g.src) {
+		return false
+	}
+	r, _ := utf8.DecodeRune(g.src[i:])
+	return r == '>' || isIdentStart(r)
 }
 
 // quoted returns the offset after the string or rune literal at i.
@@ -390,6 +410,7 @@ type node struct {
 	style    *part
 	cond     *part
 	children []part
+	methods  []namedAttribute
 }
 
 type partKind int
@@ -409,6 +430,11 @@ type part struct {
 	at   int
 	// sugar marks style={{...}}: code holds the Styles fields.
 	sugar bool
+}
+
+type namedAttribute struct {
+	name string
+	part part
 }
 
 // element parses the element at i (at its <) and returns its Go code and
@@ -471,8 +497,9 @@ func (g *gen) parse(i int) (*node, int, error) {
 		if name == "" {
 			return nil, 0, g.errorf(i, "expected an attribute, /> or >")
 		}
-		if name != "style" && name != "props" && name != "if" {
-			return nil, 0, g.errorf(i, "unknown attribute %s: elements take style={...} and props={...}, and <visible> if={...}", name)
+		event := EventAttribute(name)
+		if name != "style" && name != "props" && name != "if" && !event {
+			return nil, 0, g.errorf(i, "unknown attribute %s: use style, props or an event such as onClick", name)
 		}
 		if (name == "if") != (tag == "visible") {
 			if tag == "visible" {
@@ -515,7 +542,7 @@ func (g *gen) parse(i int) (*node, int, error) {
 			i = end + 1
 		}
 		if n.syntax != nil {
-			n.syntax.attrs = append(n.syntax.attrs, formatAttribute{name, *p})
+			n.syntax.attrs = append(n.syntax.attrs, namedAttribute{name, *p})
 		}
 		switch {
 		case name == "style" && n.style != nil, name == "props" && n.props != nil, name == "if" && n.cond != nil:
@@ -524,6 +551,13 @@ func (g *gen) parse(i int) (*node, int, error) {
 			n.style = p
 		case name == "if":
 			n.cond = p
+		case event:
+			for _, m := range n.methods {
+				if m.name == name {
+					return nil, 0, g.errorf(at, "%s given twice", name)
+				}
+			}
+			n.methods = append(n.methods, namedAttribute{name, *p})
 		default:
 			n.props = p
 		}
@@ -702,20 +736,42 @@ func (g *gen) ident(i int) (string, int) {
 	return string(g.src[i:j]), j
 }
 
-// tagName reads a tag: an identifier, or a package-qualified one.
+// EventAttribute reports whether name maps to a fluent Go event method.
+// For example, onClick calls OnClick on the component returned by a tag.
+func EventAttribute(name string) bool {
+	suffix, ok := strings.CutPrefix(name, "on")
+	r, _ := utf8.DecodeRuneInString(suffix)
+	return ok && unicode.IsUpper(r)
+}
+
+// tagName reads a tag, including qualified constructors such as
+// giode.Input.Text or methods such as v.Panel.
 func (g *gen) tagName(i int) (string, int) {
-	name, j := g.ident(i)
+	name, end := g.ident(i)
 	if name == "" {
 		return "", i
 	}
-	if j < len(g.src) && g.src[j] == '.' {
-		sel, k := g.ident(j + 1)
+	for end < len(g.src) && g.src[end] == '.' {
+		sel, next := g.ident(end + 1)
 		if sel == "" {
 			return "", i
 		}
-		return name + "." + sel, k
+		end = next
 	}
-	return name, j
+	return string(g.src[i:end]), end
+}
+
+// methodCalls keeps event handlers in source order after the constructor.
+func (g *gen) methodCalls(n *node) string {
+	var b strings.Builder
+	for _, m := range n.methods {
+		b.WriteString(".On")
+		b.WriteString(m.name[2:])
+		b.WriteByte('(')
+		b.WriteString(g.expr(m.part))
+		b.WriteByte(')')
+	}
+	return b.String()
 }
 
 // emit returns the Go code of an element.
@@ -744,7 +800,7 @@ func (g *gen) emit(n *node) (string, error) {
 			return "", err
 		}
 		args = append(args, kids...)
-		return g.at(n.at+1) + n.tag + "(" + strings.Join(args, ", ") + ")", nil
+		return g.at(n.at+1) + n.tag + "(" + strings.Join(args, ", ") + ")" + g.methodCalls(n), nil
 	}
 	g.usedGiode = true
 	fn := giodeName + "." + in.fn
@@ -812,7 +868,7 @@ func (g *gen) emit(n *node) (string, error) {
 			style(false)
 		}
 	}
-	return g.at(n.at+1) + fn + "(" + strings.Join(args, ", ") + ")", nil
+	return g.at(n.at+1) + fn + "(" + strings.Join(args, ", ") + ")" + g.methodCalls(n), nil
 }
 
 // visibleSlice returns a <visible> inside another element: a slice of
