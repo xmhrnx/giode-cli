@@ -132,6 +132,27 @@ func paint() giode.Element {
 		b, _ := os.ReadFile(filepath.Join(app, "view_gox.go"))
 		t.Fatalf("go vet: %v\n%s\n%s", err, out, b)
 	}
+
+	// The compiler's errors name the .gox file's lines and columns, after
+	// text and after other elements.
+	write("app/bad.gox", "package main\n\nfunc bad(n int) any {\n\treturn <stack><divider/><text>N {n.x}</text>{n.y}</stack>\n}\n")
+	if _, err := GenerateDir(app, nil); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("go", "build", "-o", os.DevNull, ".")
+	cmd.Dir = app
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOPROXY=off")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("go build passed with bad.gox")
+	}
+	for _, want := range []string{"bad.gox:4:37: n.x undefined", "bad.gox:4:49: n.y undefined"} {
+		if !strings.Contains(string(out), want) {
+			b, _ := os.ReadFile(filepath.Join(app, "bad_gox.go"))
+			t.Errorf("go build's output lacks %q:\n%s\n%s", want, out, b)
+			break
+		}
+	}
 }
 
 func TestGenerateOutput(t *testing.T) {

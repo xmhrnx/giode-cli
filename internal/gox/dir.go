@@ -116,6 +116,13 @@ func generateFile(path string, schema *Schema) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return Write(path, out)
+}
+
+// Write writes out, the Go generated from the .gox file at path, next to
+// it, reporting whether the file changed. It won't overwrite a Go file
+// that wasn't generated.
+func Write(path string, out []byte) (bool, error) {
 	dst := OutputName(path)
 	if old, err := os.ReadFile(dst); err == nil {
 		if bytes.Equal(old, out) {
@@ -127,6 +134,10 @@ func generateFile(path string, schema *Schema) (bool, error) {
 	}
 	return true, os.WriteFile(dst, out, 0o644)
 }
+
+// GeneratedFrom returns the name of the .gox file next to it that the Go
+// file at path was generated from, by its first line.
+func GeneratedFrom(path string) (string, bool) { return generatedFrom(path) }
 
 // generatedFrom returns the .gox file a Go file was generated from, by
 // its first line.

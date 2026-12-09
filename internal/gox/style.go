@@ -207,10 +207,10 @@ func (g *gen) styleValue(f *SchemaField, e entry) (string, error) {
 		case "enum", "int", "float", "color", "string", "size", "ratio":
 			if f.Type != "" {
 				g.usedProps = true
-				return e.key + ": " + propsName + "." + f.Type + "(" + e.value + ")", nil
+				return e.key + ": " + propsName + "." + f.Type + "(" + g.at(e.valAt) + e.value + ")", nil
 			}
 		}
-		return e.key + ": " + e.value, nil
+		return e.key + ": " + g.at(e.valAt) + e.value, nil
 	}
 	bad := func(format string, args ...any) (string, error) {
 		return "", g.errorf(e.valAt, "%s: %s", e.key, fmt.Sprintf(format, args...))
@@ -479,6 +479,10 @@ func valueList(f *SchemaField) string {
 	}
 	return strings.Join(q[:len(q)-1], ", ") + " or " + q[len(q)-1]
 }
+
+// Takes says what the field takes: "a whole number", or the enum's
+// values.
+func (f *SchemaField) Takes() string { return kindDescription(f) }
 
 // kindDescription says what a field takes, for messages.
 func kindDescription(f *SchemaField) string {

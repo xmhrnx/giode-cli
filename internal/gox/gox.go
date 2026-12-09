@@ -109,6 +109,27 @@ var intrinsics = map[string]intrinsic{
 	"canvas":  {"Canvas", painted},
 }
 
+// Tag is a lowercase tag, for editors.
+type Tag struct {
+	Name string
+	// Doc says what the tag becomes and what it takes.
+	Doc string
+}
+
+// Tags lists the lowercase tags.
+var Tags = []Tag{
+	{"box", "`giode.Box(style, children...)`: a container, laid out with flexbox (`FlexDirection`, default a row), or as a grid with `Display: \"grid\"`."},
+	{"row", "`giode.Row(style, children...)`: children side by side, wrapping onto new lines when they overflow."},
+	{"stack", "`giode.Stack(style, children...)`: children one under another."},
+	{"grid", "`giode.Grid(style, children...)`: children on the columns and rows of `GridColumns` and `GridRows`."},
+	{"text", "`giode.Text(text, style)`: its text and `{expressions}` joined into one string, or `props={str}`."},
+	{"icon", "`giode.Icon(name, style)`: the icon named by its text, or `props={name}`."},
+	{"divider", "`giode.Divider(style)`: a line between items. Takes no children."},
+	{"image", "`giode.Image(img, style)`: `props={img}`. Takes no children."},
+	{"canvas", "`giode.Canvas(style, draw)`: `props={draw}`, a function that paints. Takes no children."},
+	{"visible", "Shows its children only when `if={cond}` is true. Inside another element it takes any number of children, built only when shown; on its own, exactly one element."},
+}
+
 // intrinsicNames lists the lowercase tags, for error messages.
 const intrinsicNames = "box, row, stack, grid, text, icon, divider, image and canvas"
 
@@ -856,13 +877,14 @@ func (g *gen) text(n *node) (string, error) {
 	return fmtName + ".Sprintf(" + strconv.Quote(format.String()) + ", " + strings.Join(args, ", ") + ")", nil
 }
 
-// directive matches a line directive and the spaces formatting put
-// after it.
-var directive = regexp.MustCompile(`/\*line ([^:*]+):(\d+):(\d+)\*/( +)`)
+// directive matches a line directive and what formatting put between it
+// and the code it places: spaces, and a comma it moved the comment in
+// front of.
+var directive = regexp.MustCompile(`/\*line ([^:*]+):(\d+):(\d+)\*/(,? *)`)
 
-// fixColumns moves each line directive's column back by the spaces
-// formatting put after it, so the code that follows keeps its column.
-// Only digits change, so the file stays formatted.
+// fixColumns moves each line directive's column back by what formatting
+// put after it, so the code that follows keeps its column. Only digits
+// change, so the file stays formatted.
 func fixColumns(b []byte) []byte {
 	return directive.ReplaceAllFunc(b, func(m []byte) []byte {
 		sub := directive.FindSubmatch(m)
