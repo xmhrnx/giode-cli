@@ -42,7 +42,7 @@ func cmdGenerate(args []string) error {
 	default:
 		return fmt.Errorf("one directory at most")
 	}
-	res, err := gox.GenerateDir(dir)
+	res, err := gox.GenerateDir(dir, schemaFor(dir))
 	report(res)
 	if err == nil && res.Files == 0 {
 		fmt.Println("No .gox files under " + dir + ".")
@@ -53,9 +53,19 @@ func cmdGenerate(args []string) error {
 // generateViews generates the Go of the project module's .gox files
 // before a build; a project without any is left as it is.
 func generateViews(c *config.Config) error {
-	res, err := gox.GenerateDir(moduleRoot(c.Dir))
+	root := moduleRoot(c.Dir)
+	res, err := gox.GenerateDir(root, schemaFor(root))
 	report(res)
 	return err
+}
+
+// schemaFor returns the style schema of the Giode the module in dir
+// uses, looking it up only when there are .gox files.
+func schemaFor(dir string) *gox.Schema {
+	if !gox.HasFiles(dir) {
+		return nil
+	}
+	return gox.LoadSchema(dir)
 }
 
 // report prints the files generate wrote and removed.

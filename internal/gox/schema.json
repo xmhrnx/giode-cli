@@ -1,0 +1,727 @@
+{
+	"version": 1,
+	"fields": [
+		{
+			"name": "FlexDirection",
+			"doc": "FlexDirection is the main axis of a flex container: \"row\" or \"column\".",
+			"type": "FlexDirection",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "row",
+					"doc": "FlexDirectionRow lays children left to right."
+				},
+				{
+					"value": "column",
+					"doc": "FlexDirectionColumn lays children top to bottom."
+				}
+			]
+		},
+		{
+			"name": "Align",
+			"doc": "Align positions children on the flex cross axis.",
+			"type": "Align",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "start"
+				},
+				{
+					"value": "center"
+				},
+				{
+					"value": "end"
+				},
+				{
+					"value": "stretch",
+					"doc": "AlignStretch makes every child as tall as the tallest in a row (as wide as the widest in a column), like CSS's align-items: stretch: cards side by side get one bottom edge. A container with a fixed cross size stretches its children to it."
+				},
+				{
+					"value": "baseline",
+					"doc": "AlignBaseline lines a row's children up on their first baselines, like CSS's align-items: baseline: text in different sizes, or a formula beside text."
+				}
+			]
+		},
+		{
+			"name": "Justify",
+			"doc": "Justify distributes children on the flex main axis.",
+			"type": "Justify",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "start"
+				},
+				{
+					"value": "center"
+				},
+				{
+					"value": "end"
+				},
+				{
+					"value": "space-between"
+				},
+				{
+					"value": "space-around"
+				},
+				{
+					"value": "space-evenly"
+				}
+			]
+		},
+		{
+			"name": "Wrap",
+			"doc": "Wrap controls whether children continue onto a new line when they overflow the main axis. Unset defaults to wrapping on Row containers and not wrapping on Stack (column) containers.",
+			"type": "Wrap",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "nowrap",
+					"doc": "WrapNoWrap keeps every child on a single line, even if that overflows the container."
+				},
+				{
+					"value": "wrap",
+					"doc": "WrapWrap continues overflowing children onto a new line, stacked on the cross axis."
+				}
+			]
+		},
+		{
+			"name": "Gap",
+			"doc": "Gap is the spacing between flex children, and between wrapped lines.",
+			"type": "Gap",
+			"kind": "int"
+		},
+		{
+			"name": "RowGap",
+			"doc": "RowGap is the spacing between a grid's rows; Gap when 0.",
+			"type": "Gap",
+			"kind": "int"
+		},
+		{
+			"name": "GridColumns",
+			"doc": "GridColumns and GridRows size a grid's tracks (Display: DisplayGrid), as CSS's grid-template-columns: \"200 1fr 2fr\", \"repeat(auto-fill, minmax(220, 1fr))\". Rows past GridRows are auto.",
+			"type": "GridTracks",
+			"kind": "string"
+		},
+		{
+			"name": "GridRows",
+			"doc": "GridColumns and GridRows size a grid's tracks (Display: DisplayGrid), as CSS's grid-template-columns: \"200 1fr 2fr\", \"repeat(auto-fill, minmax(220, 1fr))\". Rows past GridRows are auto.",
+			"type": "GridTracks",
+			"kind": "string"
+		},
+		{
+			"name": "GridColumn",
+			"doc": "GridColumn and GridRow place a grid's child: Span(n), or Cell(start, span) from a 1-based track.",
+			"type": "GridSpan",
+			"kind": "span"
+		},
+		{
+			"name": "GridRow",
+			"doc": "GridColumn and GridRow place a grid's child: Span(n), or Cell(start, span) from a 1-based track.",
+			"type": "GridSpan",
+			"kind": "span"
+		},
+		{
+			"name": "FlexGrow",
+			"doc": "FlexGrow is the share of spare space a flex child takes.",
+			"type": "FlexGrow",
+			"kind": "int"
+		},
+		{
+			"name": "Width",
+			"doc": "Width and Height size the element: 0 hugs content, -1 expands, \u003e0 is fixed.",
+			"type": "Width",
+			"kind": "size"
+		},
+		{
+			"name": "Height",
+			"doc": "Width and Height size the element: 0 hugs content, -1 expands, \u003e0 is fixed.",
+			"type": "Height",
+			"kind": "size"
+		},
+		{
+			"name": "WidthPct",
+			"doc": "WidthPct and HeightPct size the element as a percentage of the available space and take precedence over Width and Height.",
+			"type": "WidthPct",
+			"kind": "int"
+		},
+		{
+			"name": "HeightPct",
+			"doc": "WidthPct and HeightPct size the element as a percentage of the available space and take precedence over Width and Height.",
+			"type": "HeightPct",
+			"kind": "int"
+		},
+		{
+			"name": "Padding",
+			"doc": "Padding is the space between the edge and the content.",
+			"type": "Padding",
+			"kind": "inset"
+		},
+		{
+			"name": "Margin",
+			"doc": "Margin is the space outside the painted area.",
+			"type": "Margin",
+			"kind": "inset"
+		},
+		{
+			"name": "Background",
+			"doc": "Background is the fill color behind the content.",
+			"type": "Background",
+			"kind": "color"
+		},
+		{
+			"name": "BackgroundImage",
+			"doc": "BackgroundImage is an image behind the content, scaled with BackgroundFit.",
+			"type": "BackgroundImage",
+			"kind": "go"
+		},
+		{
+			"name": "BackgroundFit",
+			"doc": "BackgroundImage is an image behind the content, scaled with BackgroundFit.",
+			"type": "BackgroundFit",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "none",
+					"doc": "FitNone draws the image at its natural size."
+				},
+				{
+					"value": "contain",
+					"doc": "FitContain scales the image as large as possible without cropping."
+				},
+				{
+					"value": "cover",
+					"doc": "FitCover scales the image to cover the whole box, cropping the overflow."
+				},
+				{
+					"value": "stretch",
+					"doc": "FitStretch scales the image to fill the box exactly."
+				}
+			]
+		},
+		{
+			"name": "BorderWidth",
+			"doc": "BorderWidth and BorderColor draw a border around the element.",
+			"type": "BorderWidth",
+			"kind": "int"
+		},
+		{
+			"name": "BorderColor",
+			"doc": "BorderWidth and BorderColor draw a border around the element.",
+			"type": "BorderColor",
+			"kind": "color"
+		},
+		{
+			"name": "BorderRadius",
+			"doc": "BorderRadius rounds the background corners.",
+			"type": "BorderRadius",
+			"kind": "int"
+		},
+		{
+			"name": "BorderRadii",
+			"doc": "BorderRadii rounds each corner separately and takes precedence over BorderRadius when any corner is set.",
+			"type": "Corners",
+			"kind": "corners"
+		},
+		{
+			"name": "BackgroundGradient",
+			"doc": "BackgroundGradient paints a linear gradient above Background (see properties.Linear).",
+			"type": "BackgroundGradient",
+			"kind": "gradient"
+		},
+		{
+			"name": "Opacity",
+			"doc": "Opacity is the element transparency in the range 0-1.",
+			"type": "Opacity",
+			"kind": "float"
+		},
+		{
+			"name": "Color",
+			"doc": "Color is the text color.",
+			"type": "Color",
+			"kind": "color"
+		},
+		{
+			"name": "FontSize",
+			"doc": "FontSize is the text size in sp.",
+			"type": "FontSize",
+			"kind": "float"
+		},
+		{
+			"name": "FontWeight",
+			"doc": "FontWeight is the text weight.",
+			"type": "FontWeight",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "thin"
+				},
+				{
+					"value": "extralight"
+				},
+				{
+					"value": "light"
+				},
+				{
+					"value": "normal"
+				},
+				{
+					"value": "medium"
+				},
+				{
+					"value": "semibold"
+				},
+				{
+					"value": "bold"
+				},
+				{
+					"value": "extrabold"
+				},
+				{
+					"value": "black"
+				}
+			]
+		},
+		{
+			"name": "TextAlign",
+			"doc": "TextAlign aligns text within its box.",
+			"type": "TextAlign",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "start"
+				},
+				{
+					"value": "center"
+				},
+				{
+					"value": "end"
+				}
+			]
+		},
+		{
+			"name": "LineHeight",
+			"doc": "LineHeight is the distance between text baselines.",
+			"type": "LineHeight",
+			"kind": "float"
+		},
+		{
+			"name": "MaxLines",
+			"doc": "MaxLines truncates text after the given number of lines.",
+			"type": "MaxLines",
+			"kind": "int"
+		},
+		{
+			"name": "TabWidth",
+			"doc": "TabWidth is the distance between tab stops in text, in columns (default 4).",
+			"type": "TabWidth",
+			"kind": "int"
+		},
+		{
+			"name": "LetterSpacing",
+			"doc": "LetterSpacing adds space after each character of text, in sp; negative tightens. Text and Canvas text take it.",
+			"type": "LetterSpacing",
+			"kind": "float"
+		},
+		{
+			"name": "Cursor",
+			"doc": "Cursor is the cursor shown while hovering.",
+			"type": "Cursor",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "default"
+				},
+				{
+					"value": "none"
+				},
+				{
+					"value": "text"
+				},
+				{
+					"value": "pointer"
+				},
+				{
+					"value": "crosshair"
+				},
+				{
+					"value": "grab"
+				},
+				{
+					"value": "grabbing"
+				},
+				{
+					"value": "not-allowed"
+				},
+				{
+					"value": "wait"
+				},
+				{
+					"value": "progress"
+				},
+				{
+					"value": "move"
+				},
+				{
+					"value": "vertical-text"
+				},
+				{
+					"value": "col-resize",
+					"doc": "Resize cursors, for splitters, panel edges and resize handles: col-resize and row-resize for dividers between columns or rows, the compass ones for edges and corners."
+				},
+				{
+					"value": "row-resize"
+				},
+				{
+					"value": "ew-resize"
+				},
+				{
+					"value": "ns-resize"
+				},
+				{
+					"value": "nesw-resize"
+				},
+				{
+					"value": "nwse-resize"
+				},
+				{
+					"value": "n-resize"
+				},
+				{
+					"value": "s-resize"
+				},
+				{
+					"value": "e-resize"
+				},
+				{
+					"value": "w-resize"
+				},
+				{
+					"value": "ne-resize"
+				},
+				{
+					"value": "nw-resize"
+				},
+				{
+					"value": "se-resize"
+				},
+				{
+					"value": "sw-resize"
+				}
+			]
+		},
+		{
+			"name": "Fit",
+			"doc": "Fit controls how images scale into their box.",
+			"type": "Fit",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "none",
+					"doc": "FitNone draws the image at its natural size."
+				},
+				{
+					"value": "contain",
+					"doc": "FitContain scales the image as large as possible without cropping."
+				},
+				{
+					"value": "cover",
+					"doc": "FitCover scales the image to cover the whole box, cropping the overflow."
+				},
+				{
+					"value": "stretch",
+					"doc": "FitStretch scales the image to fill the box exactly."
+				}
+			]
+		},
+		{
+			"name": "Position",
+			"doc": "Position selects static, relative or absolute placement.",
+			"type": "Position",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "static",
+					"doc": "PositionStatic is the default: the element takes part in the normal flow."
+				},
+				{
+					"value": "relative",
+					"doc": "PositionRelative behaves like static but can act as the containing block of absolute descendants."
+				},
+				{
+					"value": "absolute",
+					"doc": "PositionAbsolute removes the element from the flow and places it at the Top/Right/Bottom/Left offsets of its parent box, painting above the flow content."
+				},
+				{
+					"value": "sticky",
+					"doc": "PositionSticky keeps its place in the flow, but when the enclosing Scroll scrolls it past the top, it stays at the top (Top dp below it) until the next sticky element pushes it out: table headers, a chat's day headers, section titles."
+				},
+				{
+					"value": "sticky-start",
+					"doc": "PositionStickyStart sticks at the start edge (left, or right right to left; Left dp in) of a Scroll scrolling sideways: a table's frozen first column."
+				},
+				{
+					"value": "sticky-top-start",
+					"doc": "PositionStickyTopStart sticks at both: a table's corner cell."
+				}
+			]
+		},
+		{
+			"name": "Top",
+			"doc": "Top, Right, Bottom and Left offset absolutely positioned elements from their parent box edges.",
+			"type": "Top",
+			"kind": "int"
+		},
+		{
+			"name": "Right",
+			"doc": "Top, Right, Bottom and Left offset absolutely positioned elements from their parent box edges.",
+			"type": "Right",
+			"kind": "int"
+		},
+		{
+			"name": "Bottom",
+			"doc": "Top, Right, Bottom and Left offset absolutely positioned elements from their parent box edges.",
+			"type": "Bottom",
+			"kind": "int"
+		},
+		{
+			"name": "Left",
+			"doc": "Top, Right, Bottom and Left offset absolutely positioned elements from their parent box edges.",
+			"type": "Left",
+			"kind": "int"
+		},
+		{
+			"name": "ZIndex",
+			"doc": "ZIndex orders siblings: higher values paint above.",
+			"type": "ZIndex",
+			"kind": "int"
+		},
+		{
+			"name": "MinWidth",
+			"doc": "MinWidth, MaxWidth, MinHeight and MaxHeight clamp the resolved size.",
+			"type": "MinWidth",
+			"kind": "int"
+		},
+		{
+			"name": "MaxWidth",
+			"doc": "MinWidth, MaxWidth, MinHeight and MaxHeight clamp the resolved size.",
+			"type": "MaxWidth",
+			"kind": "int"
+		},
+		{
+			"name": "MinHeight",
+			"doc": "MinWidth, MaxWidth, MinHeight and MaxHeight clamp the resolved size.",
+			"type": "MinHeight",
+			"kind": "int"
+		},
+		{
+			"name": "MaxHeight",
+			"doc": "MinWidth, MaxWidth, MinHeight and MaxHeight clamp the resolved size.",
+			"type": "MaxHeight",
+			"kind": "int"
+		},
+		{
+			"name": "BoxShadow",
+			"doc": "BoxShadow paints a drop shadow behind the element.",
+			"type": "BoxShadow",
+			"kind": "shadow"
+		},
+		{
+			"name": "ScrollBar",
+			"doc": "ScrollBar customizes the scrollbar a Scroll container draws.",
+			"type": "ScrollBar",
+			"kind": "go"
+		},
+		{
+			"name": "AspectRatio",
+			"doc": "AspectRatio derives the unresized axis from the resized one.",
+			"type": "AspectRatio",
+			"kind": "ratio"
+		},
+		{
+			"name": "Overflow",
+			"doc": "Overflow clips content to the box when set to hidden.",
+			"type": "Overflow",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "visible",
+					"doc": "OverflowVisible (default) lets content paint outside the box."
+				},
+				{
+					"value": "hidden",
+					"doc": "OverflowHidden clips content to the box."
+				}
+			]
+		},
+		{
+			"name": "TextDecoration",
+			"doc": "TextDecoration decorates text.",
+			"type": "TextDecoration",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "none",
+					"doc": "TextDecorationNone draws plain text."
+				},
+				{
+					"value": "underline",
+					"doc": "TextDecorationUnderline draws a line under the text."
+				},
+				{
+					"value": "line-through",
+					"doc": "TextDecorationLineThrough draws a line through the text."
+				}
+			]
+		},
+		{
+			"name": "FontStyle",
+			"doc": "FontStyle selects normal or italic text.",
+			"type": "FontStyle",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "normal"
+				},
+				{
+					"value": "italic"
+				}
+			]
+		},
+		{
+			"name": "FontFamily",
+			"doc": "FontFamily selects the text typeface.",
+			"type": "FontFamily",
+			"kind": "string"
+		},
+		{
+			"name": "TextTransform",
+			"doc": "TextTransform changes the capitalization of text.",
+			"type": "TextTransform",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "none"
+				},
+				{
+					"value": "uppercase"
+				},
+				{
+					"value": "lowercase"
+				},
+				{
+					"value": "capitalize"
+				}
+			]
+		},
+		{
+			"name": "TextOverflow",
+			"doc": "TextOverflow selects how text cut off by MaxLines ends.",
+			"type": "TextOverflow",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "clip",
+					"doc": "TextOverflowClip cuts the text without a marker (the default)."
+				},
+				{
+					"value": "ellipsis",
+					"doc": "TextOverflowEllipsis ends truncated text with \"…\". Without an explicit MaxLines it implies a single line."
+				}
+			]
+		},
+		{
+			"name": "Transform",
+			"doc": "Transform rotates, scales or translates the painted element without affecting layout.",
+			"type": "Transform",
+			"kind": "transform"
+		},
+		{
+			"name": "Display",
+			"doc": "Display removes the element from layout when set to none.",
+			"type": "Display",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "none",
+					"doc": "DisplayNone removes the element: it takes no space and paints nothing."
+				},
+				{
+					"value": "grid",
+					"doc": "DisplayGrid lays a Box's children out on a grid."
+				}
+			]
+		},
+		{
+			"name": "Visibility",
+			"doc": "Visibility hides the element while keeping its space.",
+			"type": "Visibility",
+			"kind": "enum",
+			"values": [
+				{
+					"value": "visible",
+					"doc": "VisibilityVisible paints the element (the default)."
+				},
+				{
+					"value": "hidden",
+					"doc": "VisibilityHidden keeps the element's space but paints nothing and ignores pointer input."
+				}
+			]
+		},
+		{
+			"name": "Transition",
+			"doc": "Transition animates color and opacity changes between base and hover styles.",
+			"type": "Transition",
+			"kind": "transition",
+			"values": [
+				{
+					"value": "ease-in-out",
+					"doc": "EaseInOut is the default easing: slow start and end."
+				},
+				{
+					"value": "ease",
+					"doc": "Ease is CSS's default timing function: a quick start and gentle end."
+				},
+				{
+					"value": "linear"
+				},
+				{
+					"value": "ease-in",
+					"doc": "EaseIn starts slowly and accelerates."
+				},
+				{
+					"value": "ease-out",
+					"doc": "EaseOut starts fast and decelerates."
+				},
+				{
+					"value": "ease-out-back",
+					"doc": "EaseOutBack overshoots the end slightly, then settles."
+				},
+				{
+					"value": "ease-in-back",
+					"doc": "EaseInBack pulls back slightly before moving."
+				},
+				{
+					"value": "ease-out-bounce",
+					"doc": "EaseOutBounce bounces at the end, like a dropped ball."
+				}
+			]
+		}
+	],
+	"kinds": {
+		"color": "a color: \"#1e88e5\", \"#1e88e580\" with alpha, or a theme token, \"theme.primary\"",
+		"corners": "a number for every corner: 8; or \"8 8 0 0\" (top left, top right, bottom right, bottom left)",
+		"enum": "one of the values, as a string: \"center\"",
+		"float": "a number: 0.5",
+		"go": "a Go expression only",
+		"gradient": "\"angle, color, color...\": \"90, theme.primary, #00000000\"",
+		"inset": "a number for every side: 16; or CSS's shorthand, \"8 16\" (vertical, horizontal), \"8 16 4\" (top, horizontal, bottom), \"8 16 4 0\" (top, right, bottom, left); 0 for none at all",
+		"int": "a whole number, in dp unless the field says otherwise: 16",
+		"ratio": "a number, or \"width/height\": \"16/9\"",
+		"shadow": "\"x y blur color\" or \"x y blur spread color\": \"0 8 24 #0000002a\"",
+		"size": "a number of dp: 200; \"fill\" to take the space there is; or a percentage of it: \"50%\"",
+		"span": "a column or row to start at: 2; \"span 3\"; or \"2 / span 3\"",
+		"string": "a string",
+		"transform": "\"rotate(45)\", \"scale(1.2)\", \"scale(1, 2)\", \"translate(4, 8)\", \"translateX(4)\", \"translateY(8)\", separated by spaces",
+		"transition": "a duration and an optional easing: \"200ms\", \"200ms ease-out\""
+	}
+}

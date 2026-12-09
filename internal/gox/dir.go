@@ -58,11 +58,12 @@ type Result struct {
 	Files int
 }
 
-// GenerateDir generates the Go of every .gox file under root, skipping
+// GenerateDir generates the Go of every .gox file under root, with the
+// schema of Giode's styles (nil for the built-in one), skipping
 // hidden directories, vendor, testdata and node_modules. A Go file is
 // rewritten only when it changes, and one generated from a .gox file
 // that's gone is removed. The errors of all files are joined.
-func GenerateDir(root string) (Result, error) {
+func GenerateDir(root string, schema *Schema) (Result, error) {
 	var res Result
 	var errs []error
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -71,7 +72,7 @@ func GenerateDir(root string) (Result, error) {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if path != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "vendor" || name == "testdata" || name == "node_modules") {
+			if path != root && skipDir(name) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -79,7 +80,7 @@ func GenerateDir(root string) (Result, error) {
 		switch {
 		case strings.HasSuffix(name, Ext):
 			res.Files++
-			wrote, err := generateFile(path)
+			wrote, err := generateFile(path, schema)
 			if err != nil {
 				errs = append(errs, err)
 			} else if wrote {
@@ -106,12 +107,12 @@ func GenerateDir(root string) (Result, error) {
 
 // generateFile writes the Go of one .gox file, reporting whether it
 // changed.
-func generateFile(path string) (bool, error) {
+func generateFile(path string, schema *Schema) (bool, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return false, err
 	}
-	out, err := Generate(path, src)
+	out, err := Generate(path, src, schema)
 	if err != nil {
 		return false, err
 	}
@@ -147,4 +148,30 @@ func generatedFrom(path string) (string, bool) {
 		return "", false
 	}
 	return string(name), true
+}
+
+// skipDir reports whether GenerateDir leaves a directory out.
+func skipDir(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "vendor" || name == "testdata" || name == "node_modules"
+}
+
+// HasFiles reports whether there's a .gox file under root.
+func HasFiles(root string) bool {
+	found := errors.New("found")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if path != root && skipDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(d.Name(), Ext) {
+			return found
+		}
+		return nil
+	})
+	return err == found
 }

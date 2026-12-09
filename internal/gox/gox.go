@@ -53,7 +53,12 @@ const giodePath = "github.com/xmhrnx/giode/v2"
 const (
 	giodeName = "gox_giode"
 	fmtName   = "gox_fmt"
+	propsName = "gox_props"
 )
+
+// propsPath is the package of Giode's style values, which generated
+// files import as gox_props for style={{...}}'s conversions.
+const propsPath = giodePath + "/ui/styles/properties"
 
 // headerPrefix starts every generated file's first line; the rest of the
 // line names the .gox file.
@@ -109,8 +114,14 @@ const intrinsicNames = "box, row, stack, grid, text, icon, divider, image and ca
 
 // Generate turns the .gox source src, read from the file name (its base
 // name goes into the line directives), into formatted Go.
-func Generate(name string, src []byte) ([]byte, error) {
-	g := &gen{name: filepath.Base(name), path: name, src: src}
+//
+// schema describes Giode's styles, for style={{...}}: nil uses the one
+// this CLI was built with (LoadSchema finds the project's).
+func Generate(name string, src []byte, schema *Schema) ([]byte, error) {
+	if schema == nil {
+		schema = builtinSchema()
+	}
+	g := &gen{name: filepath.Base(name), path: name, src: src, schema: schema}
 	g.lines = []int{0}
 	for i, c := range src {
 		if c == '\n' {
@@ -127,7 +138,7 @@ func Generate(name string, src []byte) ([]byte, error) {
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "%s%s. DO NOT EDIT.\n\n//line %s:1\n", headerPrefix, g.name, g.name)
 	out.WriteString(body)
-	if g.usedGiode || g.usedFmt {
+	if g.usedGiode || g.usedFmt || g.usedProps {
 		if err := g.addImports(&out); err != nil {
 			return nil, err
 		}
@@ -145,8 +156,10 @@ type gen struct {
 	name, path string
 	src        []byte
 	lines      []int
+	schema     *Schema
 	usedGiode  bool
 	usedFmt    bool
+	usedProps  bool
 }
 
 // pos returns the 1-based line and column of offset i.
@@ -302,6 +315,7 @@ type node struct {
 	tag      string
 	props    *part
 	style    *part
+	cond     *part
 	children []part
 }
 
@@ -331,7 +345,12 @@ func (g *gen) element(i int) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	code, err := g.emit(n)
+	var code string
+	if n.tag == "visible" {
+		code, err = g.visibleOne(n)
+	} else {
+		code, err = g.emit(n)
+	}
 	return code, end, err
 }
 
@@ -367,8 +386,14 @@ func (g *gen) parse(i int) (*node, int, error) {
 		if name == "" {
 			return nil, 0, g.errorf(i, "expected an attribute, /> or >")
 		}
-		if name != "style" && name != "props" {
-			return nil, 0, g.errorf(i, "unknown attribute %s: elements take style={...} and props={...}", name)
+		if name != "style" && name != "props" && name != "if" {
+			return nil, 0, g.errorf(i, "unknown attribute %s: elements take style={...} and props={...}, and <visible> if={...}", name)
+		}
+		if (name == "if") != (tag == "visible") {
+			if tag == "visible" {
+				return nil, 0, g.errorf(i, "<visible> takes only if={...}")
+			}
+			return nil, 0, g.errorf(i, "only <visible> takes if={...}")
 		}
 		at := i
 		i = g.space(j)
@@ -405,10 +430,12 @@ func (g *gen) parse(i int) (*node, int, error) {
 			i = end + 1
 		}
 		switch {
-		case name == "style" && n.style != nil, name == "props" && n.props != nil:
+		case name == "style" && n.style != nil, name == "props" && n.props != nil, name == "if" && n.cond != nil:
 			return nil, 0, g.errorf(at, "%s given twice", name)
 		case name == "style":
 			n.style = p
+		case name == "if":
+			n.cond = p
 		default:
 			n.props = p
 		}
@@ -430,11 +457,24 @@ func (g *gen) parse(i int) (*node, int, error) {
 			}
 			return n, j + 1, nil
 		case c == '<':
-			code, end, err := g.element(i)
+			kid, end, err := g.parse(i)
 			if err != nil {
 				return nil, 0, err
 			}
-			n.children = append(n.children, part{kind: elemPart, code: code, at: i})
+			if kid.tag == "visible" {
+				// Its children join this element's, when shown.
+				code, err := g.visibleSlice(kid)
+				if err != nil {
+					return nil, 0, err
+				}
+				n.children = append(n.children, part{kind: spreadPart, code: code, at: i})
+			} else {
+				code, err := g.emit(kid)
+				if err != nil {
+					return nil, 0, err
+				}
+				n.children = append(n.children, part{kind: elemPart, code: code, at: i})
+			}
 			i = end
 		case c == '{':
 			start := g.space(i + 1)
@@ -587,7 +627,11 @@ func (g *gen) emit(n *node) (string, error) {
 			args = append(args, g.expr(*n.props))
 		}
 		if n.style != nil {
-			args = append(args, g.style(*n.style))
+			st, err := g.style(*n.style)
+			if err != nil {
+				return "", err
+			}
+			args = append(args, st)
 		}
 		kids, err := g.kids(n)
 		if err != nil {
@@ -603,10 +647,17 @@ func (g *gen) emit(n *node) (string, error) {
 	g.usedGiode = true
 	fn := giodeName + "." + in.fn
 	var args []string
+	var stCode string
+	if n.style != nil {
+		var err error
+		if stCode, err = g.style(*n.style); err != nil {
+			return "", err
+		}
+	}
 	style := func(required bool) {
 		switch {
-		case n.style != nil:
-			args = append(args, g.style(*n.style))
+		case stCode != "":
+			args = append(args, stCode)
 		case required:
 			args = append(args, giodeName+".Styles{}")
 		}
@@ -662,6 +713,55 @@ func (g *gen) emit(n *node) (string, error) {
 	return g.at(n.at+1) + fn + "(" + strings.Join(args, ", ") + ")", nil
 }
 
+// visibleSlice returns a <visible> inside another element: a slice of
+// its children when its condition holds and none otherwise, to spread
+// among the other children. The children are only built when shown.
+func (g *gen) visibleSlice(n *node) (string, error) {
+	body, err := g.visibleBody(n)
+	if err != nil {
+		return "", err
+	}
+	g.usedGiode = true
+	elems := "[]" + giodeName + ".Element"
+	if body == "" {
+		return elems + "(nil)", nil
+	}
+	if s, ok := strings.CutSuffix(body, "..."); ok {
+		body = s
+	} else {
+		body = elems + "{" + body + "}"
+	}
+	return "func() " + elems + " {\nif " + g.expr(*n.cond) + " {\nreturn " + body + "\n}\nreturn nil\n}()", nil
+}
+
+// visibleOne returns a <visible> on its own, as an expression: its one
+// child when its condition holds, and otherwise an element that shows
+// nothing and takes no space.
+func (g *gen) visibleOne(n *node) (string, error) {
+	body, err := g.visibleBody(n)
+	if err != nil {
+		return "", err
+	}
+	if len(n.children) != 1 || n.children[0].kind == spreadPart || strings.HasSuffix(body, "...") {
+		return "", g.errorf(n.at+1, "<visible> on its own takes one element; inside another element it takes any number")
+	}
+	g.usedGiode = true
+	hidden := giodeName + `.Box(` + giodeName + `.Styles{Display: "none"})`
+	return "func() " + giodeName + ".Element {\nif " + g.expr(*n.cond) + " {\nreturn " + body + "\n}\nreturn " + hidden + "\n}()", nil
+}
+
+// visibleBody checks a <visible> and returns its children as arguments.
+func (g *gen) visibleBody(n *node) (string, error) {
+	if n.cond == nil {
+		return "", g.errorf(n.at+1, "<visible> needs if={...}: the condition that shows its children")
+	}
+	kids, err := g.kids(n)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(kids, ", "), nil
+}
+
 // expr returns an attribute's or a child's Go code, placed at its
 // source.
 func (g *gen) expr(p part) string {
@@ -669,12 +769,16 @@ func (g *gen) expr(p part) string {
 }
 
 // style returns a style attribute's Go code.
-func (g *gen) style(p part) string {
+func (g *gen) style(p part) (string, error) {
 	if !p.sugar {
-		return g.expr(p)
+		return g.expr(p), nil
 	}
 	g.usedGiode = true
-	return giodeName + ".Styles{" + g.at(p.at) + p.code + "}"
+	fields, err := g.styleFields(p)
+	if err != nil {
+		return "", err
+	}
+	return giodeName + ".Styles{" + fields + "}", nil
 }
 
 // kids returns the children of a container or component as arguments.
@@ -791,6 +895,9 @@ func (g *gen) addImports(out *bytes.Buffer) error {
 	}
 	if g.usedGiode {
 		fmt.Fprintf(&imp, "\t%s %q\n", giodeName, giodePath)
+	}
+	if g.usedProps {
+		fmt.Fprintf(&imp, "\t%s %q\n", propsName, propsPath)
 	}
 	fmt.Fprintf(&imp, ")\n\n//line %s:%d\n", g.name, line)
 	rest := append([]byte(imp.String()), b[end:]...)

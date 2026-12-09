@@ -118,7 +118,7 @@ func paint() giode.Element {
 }
 `)
 	app := filepath.Join(root, "app")
-	res, err := GenerateDir(app)
+	res, err := GenerateDir(app, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func paint() giode.Element {
 }
 
 func TestGenerateOutput(t *testing.T) {
-	out, err := Generate("view.gox", []byte(sample))
+	out, err := Generate("view.gox", []byte(sample), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,18 +192,18 @@ func TestGenerateErrors(t *testing.T) {
 		{"package p\n\nvar x = <stack>a } b</stack>\n", `} in text`},
 		{"package p\n\nvar x = <stack props={1}/>\n", "<stack> doesn't take props"},
 	} {
-		_, err := Generate("x.gox", []byte(c.src))
+		_, err := Generate("x.gox", []byte(c.src), nil)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: error %v, want %q", c.src, err, c.want)
 		}
 	}
 	// Go mistakes are reported in the .gox file too.
-	_, err := Generate("x.gox", []byte("package p\n\nfunc f() {\n\treturn <stack>{a b}</stack>\n}\n"))
+	_, err := Generate("x.gox", []byte("package p\n\nfunc f() {\n\treturn <stack>{a b}</stack>\n}\n"), nil)
 	if err == nil || !strings.Contains(err.Error(), "x.gox:4:") {
 		t.Errorf("a Go syntax error inside an element: %v", err)
 	}
 	var e *Error
-	_, err = Generate("x.gox", []byte("package p\n\nvar x = <span/>\n"))
+	_, err = Generate("x.gox", []byte("package p\n\nvar x = <span/>\n"), nil)
 	if !errors.As(err, &e) || e.Line != 3 {
 		t.Errorf("error %#v, want an *Error on line 3", err)
 	}
@@ -254,17 +254,17 @@ func TestGenerateDir(t *testing.T) {
 		os.MkdirAll(filepath.Join(dir, d), 0o755)
 		os.WriteFile(filepath.Join(dir, d, "x.gox"), []byte("not go"), 0o644)
 	}
-	res, err := GenerateDir(dir)
+	res, err := GenerateDir(dir, nil)
 	if err != nil || len(res.Written) != 1 || res.Files != 1 {
 		t.Fatalf("GenerateDir = %+v, %v", res, err)
 	}
 	// Unchanged: not rewritten.
-	if res, err := GenerateDir(dir); err != nil || len(res.Written) != 0 {
+	if res, err := GenerateDir(dir, nil); err != nil || len(res.Written) != 0 {
 		t.Errorf("a second run = %+v, %v; want nothing written", res, err)
 	}
 	// The .gox file gone: its Go goes too.
 	os.Remove(gox)
-	if res, err := GenerateDir(dir); err != nil || len(res.Removed) != 1 {
+	if res, err := GenerateDir(dir, nil); err != nil || len(res.Removed) != 1 {
 		t.Errorf("after removing the .gox file = %+v, %v", res, err)
 	}
 	if _, err := os.Stat(out); err == nil {
@@ -273,7 +273,7 @@ func TestGenerateDir(t *testing.T) {
 	// A hand-written file in the way isn't overwritten.
 	os.WriteFile(gox, []byte(src), 0o644)
 	os.WriteFile(out, []byte("package p\n"), 0o644)
-	if _, err := GenerateDir(dir); err == nil {
+	if _, err := GenerateDir(dir, nil); err == nil {
 		t.Error("a hand-written view_gox.go was overwritten")
 	}
 	if b, _ := os.ReadFile(out); string(b) != "package p\n" {
