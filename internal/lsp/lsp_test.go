@@ -75,10 +75,47 @@ func TestTagAndAttrAt(t *testing.T) {
 		{"if a < b |", "", false},
 	} {
 		src, off := at(c.src)
-		tag, ok := attrAt(src, off)
+		tag, _, ok := attrAt(src, off)
 		if ok != c.ok || tag != c.tag {
 			t.Errorf("attrAt(%q) = %q %v", c.src, tag, ok)
 		}
+	}
+}
+
+func TestCatalogCompletions(t *testing.T) {
+	server := &Server{}
+	for _, tt := range []struct {
+		src  string
+		want []string
+		omit string
+	}{
+		{"return <PaG|", []string{"Pagination"}, ""},
+		{"return <pagination |", []string{"total", "onChange", "setCurrent"}, "title"},
+		{"return <Accordion><it|", []string{"item"}, ""},
+		{`return <Accordion><item title="A > B" |`, []string{"content"}, "style"},
+		{`return <Menu><item label="Save" |`, []string{"onClick", "shortcut"}, "content"},
+		{`return <Accordion><item title="A"><Text/></item></|`, []string{"Accordion"}, "item"},
+		{"return <visible |", []string{"if"}, "style"},
+	} {
+		t.Run(tt.src, func(t *testing.T) {
+			src, off := at(tt.src)
+			list, ok := server.completions(&document{text: newText(src)}, off)
+			if !ok {
+				t.Fatal("no GOX completions")
+			}
+			labels := map[string]bool{}
+			for _, item := range list.Items {
+				labels[strings.ToLower(item.Label)] = true
+			}
+			for _, want := range tt.want {
+				if !labels[strings.ToLower(want)] {
+					t.Errorf("missing %s in %v", want, labels)
+				}
+			}
+			if labels[strings.ToLower(tt.omit)] {
+				t.Errorf("unexpected %s in %v", tt.omit, labels)
+			}
+		})
 	}
 }
 

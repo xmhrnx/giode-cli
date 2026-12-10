@@ -53,7 +53,10 @@ func TestFormat(t *testing.T) {
 			want: "package p\n\nvar x = <text>  h{a + b} 世界 {\"{\"}  {/* hi */}🙂</text>\n",
 		},
 		{
-			name: "nested expressions raw string and comments",
+			name: "multiline attributes stay aligned",
+			src:  "package p\nvar x=<Widget\n disabled\n title=\"A\" range={1,2}\n/>",
+			want: "package p\n\nvar x = <Widget\n\t        disabled\n\t        title=\"A\"\n\t        range={1, 2}\n        />\n",
+		}, {name: "nested expressions raw string and comments",
 			src: "package p\n" +
 				"func view() any {\nreturn <row>\n" +
 				"{pick(a<b,<text>Yes</text>,<text>No</text>)}\n" +

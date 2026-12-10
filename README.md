@@ -53,7 +53,9 @@ Use `giode dev`, `giode build`, or `giode test` for projects with `.gox` files. 
 `<Stack><TEXT>Hello</text></STACK>` into ordinary Giode calls in a temporary build
 directory. Keep the `.gox` source in version control. To inspect the translation, run
 `giode generate view.gox`. Tags work anywhere a Go expression is valid in a `.gox`
-file, including `button := <button onClick={save}>Save</button>`.
+file. Use constructor and method names as tag properties, for example
+`pager := <pagination total={20} onChange={loadPage} />`. Compound controls accept
+nested tags, including `<accordion><item title="Details"><text>Ready</text></item></accordion>`.
 [GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
 
 ## Commands

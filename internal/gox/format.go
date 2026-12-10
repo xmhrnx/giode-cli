@@ -43,6 +43,7 @@ type sourceFormatter struct {
 type formatElement struct {
 	tag, closeTag string
 	selfClosing   bool
+	breakAttrs    bool
 	attrs         []namedAttribute
 	children      []formatChild
 }
@@ -109,24 +110,48 @@ func (f *sourceFormatter) writeElement(b *strings.Builder, el *formatElement) er
 	indent := elementIndent(b.String())
 	b.WriteByte('<')
 	b.WriteString(el.tag)
+	attrIndent := indent
+	if el.breakAttrs {
+		attrIndent = "\t" + indent
+	}
 	for _, attr := range el.attrs {
-		b.WriteByte(' ')
+		if el.breakAttrs {
+			b.WriteByte('\n')
+			b.WriteString(attrIndent)
+		} else {
+			b.WriteByte(' ')
+		}
 		b.WriteString(attr.name)
+		if attr.part.shorthand {
+			continue
+		}
+		if attr.part.literal != "" {
+			b.WriteByte('=')
+			b.WriteString(attr.part.literal)
+			continue
+		}
 		b.WriteString("={")
 		form := goExpression
 		switch {
 		case attr.part.sugar:
 			form = styleFields
-		case attr.name == "props":
+		case attr.name != "style" && attr.name != "if":
 			form = arguments
 		}
-		if err := f.writeExpression(b, attr.part.code, indent, form); err != nil {
+		if err := f.writeExpression(b, attr.part.code, attrIndent, form); err != nil {
 			return fmt.Errorf("<%s> %s: %w", el.tag, attr.name, err)
 		}
 		b.WriteByte('}')
 	}
+	if el.breakAttrs {
+		b.WriteByte('\n')
+		b.WriteString(indent)
+	}
 	if el.selfClosing {
-		b.WriteString(" />")
+		if !el.breakAttrs {
+			b.WriteByte(' ')
+		}
+		b.WriteString("/>")
 		return nil
 	}
 	b.WriteByte('>')
@@ -176,6 +201,9 @@ func (el *formatElement) inlineChildren() bool {
 }
 
 func (el *formatElement) multilineAttributes() bool {
+	if el.breakAttrs {
+		return true
+	}
 	for _, attr := range el.attrs {
 		if strings.ContainsRune(attr.part.code, '\n') {
 			return true

@@ -2,7 +2,11 @@ package lsp
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/xmhrnx/giode-cli/internal/gox"
 )
@@ -168,10 +172,11 @@ func tagAt(s string, off int) (start int, closing, ok bool) {
 		return start, false, true
 	}
 	switch s[j-1] {
-	case '=', '(', ',', '{', '[', ':', '>', '}', ';', '!', '&', '|':
+	case '=', '(', ',', '{', '[', ':', '>', '}', ';', '!', '&', '|', '+', '-', '*', '/', '%', '^':
 		return start, false, true
 	}
-	if w, _ := wordAt(s, j); w == "return" {
+	switch w, _ := wordAt(s, j); w {
+	case "return", "case", "if", "range", "switch", "go", "defer", "for":
 		return start, false, true
 	}
 	return 0, false, false
@@ -179,39 +184,16 @@ func tagAt(s string, off int) (start int, closing, ok bool) {
 
 // attrAt reports whether off is where an attribute's name goes, inside
 // the start tag of an element; it returns the tag's name.
-func attrAt(s string, off int) (string, bool) {
+func attrAt(s string, off int) (tag, parent string, ok bool) {
 	start := wordStart(s, off)
-	if start == 0 || (s[start-1] != ' ' && s[start-1] != '\t' && s[start-1] != '\n') {
-		return "", false
+	if start == 0 || !strings.ContainsRune(" \t\r\n", rune(s[start-1])) {
+		return "", "", false
 	}
-	depth := 0
-	for i := start - 1; i >= 0 && start-i < 4000; i-- {
-		switch s[i] {
-		case '}':
-			depth++
-		case '{':
-			depth--
-			if depth < 0 {
-				return "", false
-			}
-		case '>':
-			if depth == 0 {
-				return "", false
-			}
-		case '<':
-			if depth == 0 {
-				name, _ := tagName(s, i+1)
-				if name == "" {
-					return "", false
-				}
-				if _, _, ok := tagAt(s, i+1+len(name)); !ok {
-					return "", false
-				}
-				return name, true
-			}
-		}
+	scope, outer := markupAt(s, start)
+	if scope.kind != '<' {
+		return "", "", false
 	}
-	return "", false
+	return scope.name, outer.name, true
 }
 
 // tagName returns the tag name starting at i: an identifier, maybe
@@ -232,18 +214,25 @@ func (s *Server) completions(d *document, off int) (*completionList, bool) {
 		return s.styleCompletions(d, ctx, off)
 	}
 	if start, closing, ok := tagAt(src, off); ok {
-		if prefix := src[start:off]; prefix != "" && !isLower(prefix[0]) {
-			return nil, false // a component: Go's
+		begin := start - 1
+		if closing {
+			begin--
 		}
-		return s.tagCompletions(d, start, off, closing), true
+		scope, _ := markupAt(src, begin)
+		if scope.kind == 0 {
+			return nil, false
+		}
+		list := s.tagCompletions(d, scope.name, start, off, closing)
+		if len(list.Items) == 0 {
+			return nil, false // let gopls complete application-specific names
+		}
+		return list, true
 	}
-	if tag, ok := attrAt(src, off); ok {
-		return s.attrCompletions(d, tag, wordStart(src, off), off), true
+	if tag, parent, ok := attrAt(src, off); ok {
+		return s.attrCompletions(d, parent, tag, wordStart(src, off), off), true
 	}
 	return nil, false
 }
-
-func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
 
 func (s *Server) styleCompletions(d *document, ctx styleCtx, off int) (*completionList, bool) {
 	schema := s.schemaFor(d.path)
@@ -313,10 +302,54 @@ func valuesOf(f *gox.SchemaField) []gox.SchemaValue {
 	return nil
 }
 
-func (s *Server) tagCompletions(d *document, start, off int, closing bool) *completionList {
+var catalogTags = func() []gox.Tag {
+	tags := slices.Clone(gox.Tags)
+	for _, ctor := range gox.Constructors {
+		doc := "Calls `giode." + ctor.Name + "`."
+		tags = append(tags, gox.Tag{Name: ctor.Name, Doc: doc})
+		for _, alias := range ctor.Aliases {
+			tags = append(tags, gox.Tag{Name: alias, Doc: doc})
+		}
+	}
+	return tags
+}()
+
+func constructorSnippet(name string, c gox.Constructor) string {
+	var tag strings.Builder
+	tag.WriteString(name)
+	for i, p := range c.Params {
+		fmt.Fprintf(&tag, " %s={${%d:%s}}", p, i+1, p)
+	}
+	if len(gox.ChildTags(name)) != 0 {
+		fmt.Fprintf(&tag, ">$0</%s>", name)
+	} else {
+		tag.WriteString(" />$0")
+	}
+	return tag.String()
+}
+
+func (s *Server) tagCompletions(d *document, parent string, start, off int, closing bool) *completionList {
 	rng := lspRange{Start: d.text.position(start), End: d.text.position(off)}
 	list := &completionList{Items: []completionItem{}}
-	for _, t := range gox.Tags {
+	tags := append(gox.ChildTags(parent), catalogTags...)
+	if closing && parent != "" {
+		tags = []gox.Tag{{Name: parent, Doc: "Close the enclosing element."}}
+	}
+	prefix := strings.ToLower(d.text.s[start:off])
+	seen := make(map[string]bool)
+	for _, t := range tags {
+		if strings.HasPrefix(prefix, "giode.") && !closing {
+			c, ok := gox.LookupConstructor(t.Name)
+			if !ok {
+				continue
+			}
+			t.Name = "giode." + c.Name
+		}
+		key := strings.ToLower(t.Name)
+		if seen[key] || !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		seen[key] = true
 		item := completionItem{
 			Label:         t.Name,
 			Kind:          kindClass,
@@ -336,6 +369,9 @@ func (s *Server) tagCompletions(d *document, start, off int, closing bool) *comp
 				item.TextEdit.NewText = "visible if={$1}>\n\t$0\n</visible>"
 			default:
 				item.TextEdit.NewText = t.Name + ">$0</" + t.Name + ">"
+				if c, ok := gox.LookupConstructor(t.Name); ok && c.Text == "" {
+					item.TextEdit.NewText = constructorSnippet(t.Name, c)
+				}
 			}
 		}
 		list.Items = append(list.Items, item)
@@ -350,20 +386,58 @@ var attrDocs = map[string]string{
 	"onClick": "Registers a click handler. `<button onClick={save}>Save</button>` calls `Button(\"Save\").OnClick(save)`.",
 }
 
-func (s *Server) attrCompletions(d *document, tag string, start, off int) *completionList {
-	rng := lspRange{Start: d.text.position(start), End: d.text.position(off)}
-	names := []string{"style", "props"}
-	if strings.EqualFold(tag, "visible") {
-		names = []string{"if"}
-	} else if strings.EqualFold(tag, "button") {
-		names = append(names, "onClick")
+func lowerInitial(name string) string {
+	first, n := utf8.DecodeRuneInString(name)
+	return string(unicode.ToLower(first)) + name[n:]
+}
+
+// attributeDocs uses the same constructor and child catalogs as the compiler.
+// Applications can also pass methods declared on their own Go components.
+func attributeDocs(parent, tag string) map[string]string {
+	for _, child := range gox.ChildTags(parent) {
+		if strings.EqualFold(child.Name, tag) {
+			docs := map[string]string{}
+			for _, attr := range gox.ChildAttributes(parent, tag) {
+				docs[attr] = fmt.Sprintf("The `%s` argument of `<%s>` inside `<%s>`.", attr, tag, parent)
+			}
+			return docs
+		}
 	}
+	if strings.EqualFold(tag, "visible") {
+		return map[string]string{"if": attrDocs["if"]}
+	}
+	docs := map[string]string{"style": attrDocs["style"], "props": attrDocs["props"]}
+	if c, ok := gox.LookupConstructor(tag); ok {
+		styled := c.StyleIndex >= 0 || slices.Contains(c.Fluent, "Style") || slices.Contains(c.Fluent, "Styles")
+		if !styled {
+			delete(docs, "style")
+		}
+		for _, methods := range [][]string{c.Fluent, c.Void} {
+			for _, name := range methods {
+				docs[lowerInitial(name)] = "Calls `" + name + "` on the component."
+			}
+		}
+		for _, name := range c.Params {
+			docs[name] = "The `" + name + "` argument to `giode." + c.Name + "`."
+		}
+		if c.Variadic != "" {
+			docs[c.Variadic] = "A slice of arguments for `giode." + c.Name + "`."
+		}
+	}
+	if strings.EqualFold(tag, "button") {
+		docs["onClick"] = attrDocs["onClick"]
+	}
+	return docs
+}
+
+func (s *Server) attrCompletions(d *document, parent, tag string, start, off int) *completionList {
+	rng := lspRange{Start: d.text.position(start), End: d.text.position(off)}
+	docs := attributeDocs(parent, tag)
 	list := &completionList{Items: []completionItem{}}
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(docs)) {
 		item := completionItem{
-			Label:         n,
-			Kind:          kindProperty,
-			Documentation: markdown(attrDocs[n]),
+			Label: n, Kind: kindProperty,
+			Documentation: markdown(docs[n]),
 			TextEdit:      &textEdit{Range: rng, NewText: n + "={}"},
 		}
 		if s.snippets {
@@ -405,16 +479,38 @@ func (s *Server) hoverAt(d *document, off int) (*hover, bool) {
 		}
 		return nil, false
 	}
-	if word != "" && start > 0 && (src[start-1] == '<' || src[start-1] == '/' && start > 1 && src[start-2] == '<') {
-		for _, t := range gox.Tags {
-			if strings.EqualFold(t.Name, word) {
-				return &hover{Contents: *markdown("**<" + t.Name + ">**\n\n" + t.Doc), Range: rng}, true
+	if nameStart, closing, ok := tagAt(src, off); ok && word != "" {
+		name, end := tagName(src, nameStart)
+		begin := nameStart - 1
+		if closing {
+			begin--
+		}
+		scope, _ := markupAt(src, begin)
+		if scope.kind == 0 {
+			return nil, false
+		}
+		tags := append(gox.ChildTags(scope.name), gox.Tags...)
+		doc := ""
+		for _, tag := range tags {
+			if strings.EqualFold(tag.Name, name) {
+				doc = tag.Doc
+				break
 			}
+		}
+		if doc == "" {
+			if ctor, ok := gox.LookupConstructor(name); ok {
+				doc = "Calls `giode." + ctor.Name + "`."
+			}
+		}
+		if doc != "" {
+			r := &lspRange{Start: d.text.position(nameStart), End: d.text.position(end)}
+			return &hover{Contents: *markdown("**<" + name + ">**\n\n" + doc), Range: r}, true
 		}
 		return nil, false
 	}
-	if doc, ok := attrDocs[word]; ok && start+len(word) < len(src) && src[start+len(word)] == '=' {
-		if _, ok := attrAt(src, start); ok {
+	if tag, parent, ok := attrAt(src, start); ok && word != "" {
+		docs := attributeDocs(parent, tag)
+		if doc := docs[lowerInitial(word)]; doc != "" {
 			return &hover{Contents: *markdown(doc), Range: rng}, true
 		}
 	}

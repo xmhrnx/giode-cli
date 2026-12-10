@@ -229,7 +229,7 @@ func TestGenerateOutput(t *testing.T) {
 
 func TestGenerateErrors(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
-		{"package p\n\nvar x = <stack onclick={f}/>\n", "x.gox:3:16: unknown attribute onclick"},
+		{"package p\n\nvar x = <button onClick={f} OnClick={g}/>\n", "OnClick given twice"},
 		{"package p\n\nvar x = <stack></row>\n", "x.gox:3:16: </row> closes <stack>"},
 		{"package p\n\nvar x = <button onClick={f} onClick={g}/>", "onClick given twice"},
 		{"package p\n\nvar x = <visible onClick={f}/>", "<visible> takes only if={...}"},
