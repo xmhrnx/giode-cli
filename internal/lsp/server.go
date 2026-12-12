@@ -59,7 +59,7 @@ type document struct {
 	genVersion int
 	goplsOpen  bool
 
-	goxDiags   []any // giode generate's mistakes
+	goxDiags   []any // GOX syntax and style errors
 	fatal      bool  // whether one of them stops the Go being generated
 	goplsDiags []any // gopls's, mapped to the .gox file
 }
@@ -312,8 +312,8 @@ func (s *Server) close(uri string) {
 	s.editor.notify("textDocument/publishDiagnostics", publishDiagnosticsParams{URI: uri, Diagnostics: []any{}})
 }
 
-// publishLocked sends the document's diagnostics: giode generate's, and
-// gopls's unless no Go could be generated.
+// publishLocked publishes GOX diagnostics and, when translation succeeds,
+// the corresponding Go diagnostics from gopls.
 func (s *Server) publishLocked(d *document) {
 	diags := append([]any{}, d.goxDiags...)
 	if !d.fatal {
@@ -332,7 +332,7 @@ func tracer(w io.Writer, peer string) func(string, []byte) {
 	}
 }
 
-// goxDiagnostics turns giode generate's error into diagnostics.
+// goxDiagnostics turns a GOX error into diagnostics.
 func goxDiagnostics(err error, src *text) []any {
 	diag := func(line, col int, msg string) any {
 		start := src.at(line-1, col-1)

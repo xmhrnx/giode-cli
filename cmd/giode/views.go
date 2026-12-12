@@ -13,47 +13,6 @@ import (
 	"github.com/xmhrnx/giode-cli/internal/gox"
 )
 
-const generateUsage = `
-giode generate [file.gox | dir]
-
-Print the translated Go for one file, or check all views in a directory
-(default: the current module). Build, run and release compile views directly.
-`
-
-func cmdGenerate(args []string) error {
-	fs := flags("generate", generateUsage)
-	pos, err := parse(fs, args)
-	if err != nil {
-		return err
-	}
-	dir := moduleRoot(".")
-	if len(pos) > 1 {
-		return fmt.Errorf("expected one file or directory")
-	}
-	if len(pos) == 1 {
-		dir = pos[0]
-		if filepath.Ext(dir) == gox.Ext {
-			src, err := os.ReadFile(dir)
-			if err != nil {
-				return err
-			}
-			out, err := gox.Generate(dir, src, gox.LoadSchema(filepath.Dir(dir)))
-			if err != nil {
-				return err
-			}
-			_, err = os.Stdout.Write(out)
-			return err
-		}
-	}
-	work, err := os.MkdirTemp("", "giode-gox-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work)
-	_, err = gox.Overlay(dir, work, schemaFor(dir))
-	return err
-}
-
 // prepareViews makes one overlay available to Go subprocesses for this command.
 func prepareViews(c *config.Config) (func(), error) {
 	root := moduleRoot(c.Dir)

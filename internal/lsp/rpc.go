@@ -2,7 +2,7 @@
 //
 // It answers for the parts of a .gox file that are Giode's (tags,
 // attributes, style={{...}}) from the style schema of the project's
-// Giode version, reports the mistakes giode generate would, and passes
+// Giode version, reports GOX syntax and style errors, and passes
 // everything about the Go in between to gopls, through the Go generated
 // from the file and its line directives.
 package lsp

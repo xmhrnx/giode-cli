@@ -49,11 +49,11 @@ target needs, and `giode doctor install <target>` sets it up.
 
 ## Building GOX views
 
-Use `giode dev`, `giode build`, or `giode test` for projects with `.gox` files. The CLI translates
-`<Stack><TEXT>Hello</text></STACK>` into ordinary Giode calls in a temporary build
-directory. Keep the `.gox` source in version control. To inspect the translation, run
-`giode generate view.gox`. Tags work anywhere a Go expression is valid in a `.gox`
-file. Use constructor and method names as tag properties, for example
+Keep your `.gox` files in version control. The CLI compiles them automatically during
+`giode dev`, `giode run`, `giode test`, `giode build`, and `giode release`. It uses a
+temporary Go build overlay and leaves your source tree alone.
+
+Tags work anywhere a Go expression is valid in a `.gox` file. Use constructor and method names as tag properties, for example
 `pager := <pagination total={20} onChange={loadPage} />`. Compound controls accept
 nested tags, including `<accordion><item title="Details"><text>Ready</text></item></accordion>`.
 [GOX syntax and examples](https://github.com/xmhrnx/giode/blob/main/docs/gox.md)
@@ -70,8 +70,7 @@ nested tags, including `<accordion><item title="Details"><text>Ready</text></ite
 | `giode test [-C directory] [Go test flags and packages]` | Runs Go tests with GOX translated through a temporary overlay. |
 | `giode run [target]` | Builds for a target and runs it: `desktop` (default: `go build`, then the program), `linux`, `windows` (Wine off Windows), `windows-installer`, `macos`, `android` (builds the device's architecture, installs, launches, follows the log), `ios` (a connected iPhone or iPad: builds, signs with `ios.profile`, installs and launches with the app's output, through Xcode 15's `devicectl`; `-device` picks one by name or UDID), `ios-sim`, `web` (serves `dist/web`). `-mcp` starts giode's MCP server so an AI agent can drive the app. |
 | `giode fmt [-w or -check] [file.gox or dir ...]` | Formats GOX. Prints the result by default. Use `-w` to rewrite files or `-check` to check formatting without rewriting. |
-| `giode generate [file.gox or dir]` | Print the translated Go for a file, or validate a directory of views. Build, run and release compile views automatically. |
-| `giode lsp` | The language server for `.gox` files, which Giode's [editor extensions](https://github.com/xmhrnx/giode/blob/main/docs/editors.md) run: document formatting, completion and docs for tags, attributes and `style={{...}}` values from the project's style schema, the mistakes `giode generate` would report, and Go completion, hover, definitions and errors through gopls. Views stay in memory while editing. `--gopls` names the gopls to use, or `off`; `--log file` records every message. |
+| `giode lsp` | The language server for `.gox` files, which Giode's [editor extensions](https://github.com/xmhrnx/giode/blob/main/docs/editors.md) run: document formatting, completion and docs for tags, attributes and `style={{...}}` values from the project's style schema, GOX syntax and style diagnostics, and Go completion, hover, definitions and errors through gopls. Views stay in memory while editing. `--gopls` names the gopls to use, or `off`; `--log file` records every message. |
 | `giode devices` | Lists Android devices, booted iOS simulators, and the iPhones and iPads paired with this Mac. |
 | `giode doctor` | Checks Go, the Android SDK, build tools, platform, NDK and JDK, Xcode, and Gio's Linux libraries, with install commands for what's missing. |
 | `giode doctor install <target>...` | Sets up what's missing for `android` (a Temurin JDK when none is installed, the SDK command-line tools, then platform tools, build tools, platform and NDK through the Android CLI's `android sdk install`, in `ANDROID_HOME` or Android Studio's SDK folder, with no Android Studio needed), `linux` (Gio's libraries with apt, dnf, pacman, zypper or apk), `windows` (NSIS and osslsigncode for installers), `macos` and `ios` (Xcode's command-line tools, selection and license; the iOS simulator runtime), or `all`. It asks before each download or install; `-y` doesn't. |

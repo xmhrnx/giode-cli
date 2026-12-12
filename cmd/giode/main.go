@@ -42,7 +42,6 @@ func init() {
 		{"test", "run Go tests with GOX views", testUsage, cmdTest},
 		{"run", "build and run on this computer, a device, a simulator or the browser", runUsage, cmdRun},
 		{"fmt", "format GOX source files", fmtUsage, cmdFmt},
-		{"generate", "turn .gox view files into Go", generateUsage, cmdGenerate},
 		{"lsp", "run the language server for .gox files, for editors", lspUsage, cmdLSP},
 		{"devices", "list connected Android devices and iOS simulators", devicesUsage, cmdDevices},
 		{"doctor", "check (or install) Go, the Android SDK and NDK, Java, Xcode and system libraries", doctorUsage, cmdDoctor},

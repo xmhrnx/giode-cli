@@ -12,11 +12,10 @@ giode lsp [--gopls path] [--log file]
 Runs the language server for .gox files on standard input and output,
 for editor extensions. It completes and explains tags, attributes and
 style={{...}} values from the style schema of the project's Giode
-version, reports what giode generate would, and passes the Go in .gox
-files to gopls (found on PATH; --gopls off runs none) through the
-generated code, for Go completion, hover, go to definition and errors.
-
-Generated Go stays in memory during editing.
+version. It reports GOX syntax and style errors as you type. For Go
+completion, hover, definitions and type errors, it sends an in-memory
+translation to gopls. It finds gopls on PATH by default. Use --gopls off
+to disable Go features.
 
 --log appends every message between the editor, the server and gopls to
 a file, to see what goes wrong.
