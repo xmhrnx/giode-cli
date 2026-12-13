@@ -837,6 +837,13 @@ Billing) and `review` (Play In-App Review) packages bring what they need;
 file from the Firebase console, which giode turns into the resources
 Firebase reads, as Google's Gradle plugin does.
 
+## Repository workflows
+
+[CI](.github/workflows/ci.yml) runs when a pull request opens or reopens, or on
+manual request. Branch and tag pushes start no workflows. Publishing a GitHub
+release for a version tag starting with `v` runs the [archive build](.github/workflows/release.yml).
+You can also run it manually for an existing tag.
+
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE). `internal/gogio` is derived from gioui.org's

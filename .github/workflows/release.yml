@@ -1,13 +1,10 @@
 name: Release
 
-# Pushing a tag like v0.2.0 builds giode for every platform and publishes
-# a GitHub release with the archives install.sh, install.ps1 and
-# giode self-update download. Run it by hand with a tag to (re)publish
-# the archives of an existing tag: a release made without them gets
-# them added.
+# Build archives when a GitHub release is published or when a maintainer
+# selects an existing tag manually. Pushing a tag alone starts no build.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -19,9 +16,10 @@ permissions:
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
         with:
